@@ -1,0 +1,1423 @@
+<!-- Gerado por tools/gerar-front.js a partir de src/Revisao.html. Não edite aqui. -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thales Medeiros</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<script>/* Carregador da PÁGINA RÁPIDA (GitHub Pages). O gerador (tools/gerar-front.js) cola isto no <head> de
+ * index.html (revisão) e cliente.html (perfil), trocando __API__ pelo endereço /exec e __PAGINA__ por review/client.
+ *
+ * - Pede os dados ao Google já no 1º instante (antes de o resto da página terminar de chegar).
+ * - Imita o google.script.run: as mesmas chamadas da página viram POST pro /exec (doPost só aceita as da lista).
+ * - Cliente voltando: abre NA HORA com os dados da última visita e troca pelos atuais quando chegam
+ *   (window.__rvFresh, no Revisao.html; versão nova já entra na tela).
+ * Navegador antigo sem fetch/Proxy: manda pro link do próprio Google, que funciona em qualquer um.
+ */
+(function () {
+  'use strict';
+  var API = "https://script.google.com/macros/s/AKfycbw6PkpDeQHazpFIO9VyTQ78wQSbiXyz6_DbAKSbjCtuj93_Ukzb53QpRI2zZSG5zqtI/exec";
+  var PAGINA = "review";
+  var q = new URLSearchParams(location.search);
+  var chave = String(q.get(PAGINA === 'review' ? 'r' : 'c') || '').replace(/[^A-Za-z0-9]/g, '');
+  var extra = '';
+  if (PAGINA === 'review') {
+    if (q.get('k')) extra += '&k=' + encodeURIComponent(q.get('k'));
+    if (q.get('editor')) extra += '&editor=1';
+  }
+  if (!window.fetch || !window.Proxy || !window.Promise) {
+    location.replace(API + '?' + (PAGINA === 'review' ? 'r=' : 'c=') + chave + extra);
+    return;
+  }
+
+  // ---------- google.script.run de mentira ----------
+  function chamar(fn, args) {
+    // text/plain: pedido "simples", sem a consulta prévia de CORS que o Apps Script não responde
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (!j || !j.ok) throw new Error((j && j.erro) || 'Falha no servidor.'); return j.r; });
+  }
+  function runner(ok, falha) {
+    return new Proxy({}, {
+      get: function (_, nome) {
+        if (nome === 'withSuccessHandler') return function (f) { return runner(f, falha); };
+        if (nome === 'withFailureHandler') return function (f) { return runner(ok, f); };
+        if (nome === 'withUserObject') return function () { return runner(ok, falha); };
+        return function () {
+          chamar(String(nome), Array.prototype.slice.call(arguments)).then(
+            function (r) { if (ok) ok(r); },
+            function (e) { if (falha) falha(e); });
+        };
+      },
+    });
+  }
+  window.google = { script: { run: runner(null, null) } };
+
+  // ---------- dados ----------
+  var CK = 'rv_boot:' + PAGINA + ':' + chave + extra;
+  function ler() { try { var c = JSON.parse(localStorage.getItem(CK) || 'null'); return c && c.b && Date.now() - c.t < 60 * 864e5 ? c.b : null; } catch (e) { return null; } }
+  function guardar(b) {
+    try {
+      var s = JSON.stringify({ t: Date.now(), b: b });
+      if (s.length > 1500000) return; // job gigante: não vale ocupar o armazenamento do cliente
+      localStorage.setItem(CK, s);
+      // guarda só as 12 visitas mais recentes
+      var ks = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('rv_boot:') === 0) ks.push(k); }
+      if (ks.length > 12) {
+        ks.map(function (k) { var t = 0; try { t = JSON.parse(localStorage.getItem(k)).t || 0; } catch (e) { /* lixo */ } return [t, k]; })
+          .sort(function (a, b) { return a[0] - b[0]; }).slice(0, ks.length - 12)
+          .forEach(function (x) { localStorage.removeItem(x[1]); });
+      }
+    } catch (e) { /* sem armazenamento: só não abre instantâneo da próxima vez */ }
+  }
+  var pedido = chave
+    ? fetch(API + '?api=' + PAGINA + '&' + (PAGINA === 'review' ? 'r=' : 'c=') + chave + extra).then(function (r) { return r.json(); })
+    : Promise.resolve({ ok: false, erro: 'Link inválido.' });
+  var anterior = PAGINA === 'review' ? ler() : null;
+
+  // ---------- montar ----------
+  var dom = new Promise(function (ok) {
+    if (document.readyState !== 'loading') ok(); else document.addEventListener('DOMContentLoaded', ok);
+  });
+  var iniciado = false;
+  function preencher(b) {
+    if (PAGINA === 'review' && b.title) document.title = b.title; // o perfil monta o título sozinho
+    var els = document.querySelectorAll('[data-boot]');
+    for (var i = 0; i < els.length; i++) { var v = b[els[i].getAttribute('data-boot')]; if (v) els[i].textContent = v; }
+  }
+  function iniciar(b) {
+    iniciado = true;
+    window.__BOOT = b;
+    preencher(b);
+    var s = document.createElement('script');
+    s.textContent = document.getElementById('app').textContent;
+    document.body.appendChild(s); // roda como script normal (funções globais, igual no Google)
+  }
+  function aviso(msg) {
+    document.body.innerHTML = '<div class="rv-aviso"></div>';
+    document.body.firstChild.textContent = msg;
+    document.body.firstChild.style.cssText = 'font-family:system-ui,sans-serif;background:#0d0d0f;color:#ececf0;min-height:100vh;display:flex;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center';
+    document.body.style.margin = '0';
+  }
+
+  if (anterior) dom.then(function () { if (!iniciado) iniciar(anterior); });
+  pedido.then(function (b) {
+    if (!b || !b.ok) {
+      try { localStorage.removeItem(CK); } catch (e) { /* nada */ }
+      return dom.then(function () { aviso((b && b.erro) || 'Link não encontrado.'); });
+    }
+    if (PAGINA === 'review') guardar(b);
+    return dom.then(function () {
+      if (!iniciado) iniciar(b);
+      else { preencher(b); if (window.__rvFresh) window.__rvFresh(b.initial); }
+    });
+  }).catch(function () {
+    dom.then(function () {
+      if (!iniciado) aviso('Não deu pra abrir agora. Confira a internet e atualize a página.');
+    });
+  });
+})();
+</script>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b8cff'/%3E%3Cpath d='M12 9.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L13.5 8.64A1 1 0 0 0 12 9.5z' fill='white'/%3E%3C/svg%3E">
+<!-- vídeo vem destes dois endereços: abrir a conexão já no começo adianta o primeiro quadro -->
+<link rel="preconnect" href="https://www.googleapis.com">
+<link rel="preconnect" href="https://drive.usercontent.google.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"></noscript>
+<style>
+  :root{
+    --bg:#0d0d0f; --panel:#141417; --panel2:#1b1b1f; --line:#27272d;
+    --text:#ececf0; --muted:#8e8e98; --accent:#5b8cff; --accent-bg:#3b6ae6; --accent-ink:#fff;
+    --ok:#3ecf8e; --warn:#f5b84b; --danger:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input,textarea,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  [hidden]{display:none !important}
+
+  /* ---------- topo ---------- */
+  .top{height:56px;display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--bg)}
+  .brand{font-weight:700;letter-spacing:.2px;white-space:nowrap}
+  .sep{width:1px;height:20px;background:var(--line)}
+  .job{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+  .job b{color:var(--text);font-weight:600}
+  .actions{display:flex;align-items:center;gap:8px}
+  select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:none}
+  .pill{font-size:12px;padding:5px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .pill.ok{color:var(--ok);border-color:rgba(62,207,142,.35);background:rgba(62,207,142,.08)}
+  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:8px;padding:7px 14px;font-weight:500;text-decoration:none;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+  .btn:hover{border-color:#3a3a42}
+  .btn.primary{background:var(--accent-bg);border-color:var(--accent-bg);color:var(--accent-ink)}
+  .btn.primary:hover{filter:brightness(.9)}
+  .btn:disabled{opacity:.5;cursor:default}
+
+  /* ---------- layout ---------- */
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:calc(100vh - 56px)}
+  .stage{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 20px;gap:10px}
+  .banner{background:rgba(245,184,75,.08);border:1px solid rgba(245,184,75,.3);color:var(--warn);padding:8px 12px;border-radius:8px;font-size:13px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+  .banner button{background:none;border:0;color:var(--text);text-decoration:underline;padding:0}
+  .playerbox{flex:1;min-height:0;display:flex;flex-direction:column;background:#000;border-radius:10px;overflow:hidden}
+  .player{position:relative;flex:1;min-height:0;background:#000;display:flex;align-items:center;justify-content:center}
+  video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+  .bigplay{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;border:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;transition:opacity .15s}
+  .bigplay svg{width:28px;height:28px;margin-left:4px}
+  .player.playing .bigplay{opacity:0;pointer-events:none}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+  html,body{background:var(--bg)}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;color:var(--muted);background:rgba(0,0,0,.62);z-index:3}
+  .overlay .small{font-size:12px}
+  .overlay .btn{pointer-events:auto}
+  @keyframes giro{to{transform:rotate(360deg)}}
+  .spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:var(--accent);animation:giro .8s linear infinite}
+  .player.buffering::after{content:'';position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;animation:giro .8s linear infinite;pointer-events:none;z-index:2}
+
+  .controls{display:flex;align-items:center;gap:12px;padding:10px 14px;background:#0a0a0b;border-top:1px solid #1a1a1e}
+  .icon{background:none;border:0;padding:4px;display:flex;opacity:.9}
+  .icon:hover{opacity:1}
+  .icon svg{width:20px;height:20px}
+  .time{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted);white-space:nowrap}
+  .speed{background:none;border:1px solid #2b2b31;border-radius:6px;padding:2px 7px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);min-width:42px}
+  .speed:hover{color:var(--text);border-color:#3a3a42}
+  .icon.sm svg{width:16px;height:16px}
+  .copyadj{background:none;border:0;padding:0;font-size:12px;color:var(--accent);margin-left:8px}
+  .copyadj:hover{text-decoration:underline}
+  @media (max-width:520px){.icon.sm{display:none}body.ed .icon.sm{display:flex}}
+  .bar{position:relative;flex:1;height:22px;cursor:pointer;touch-action:none}
+  .track{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:#2b2b31;border-radius:4px;overflow:hidden;transition:height .1s,margin .1s}
+  .bar:hover .track{height:6px;margin-top:-3px}
+  .buf{position:absolute;left:0;top:0;bottom:0;background:#3c3c44}
+  .prog{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
+  .marker{position:absolute;top:-1px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--warn);border:2px solid #0a0a0b;box-sizing:content-box}
+  .marker.res{background:#55555e}
+  .hoverlbl{position:absolute;bottom:24px;transform:translateX(-50%);font-size:11px;background:#000;border:1px solid var(--line);padding:2px 6px;border-radius:4px;pointer-events:none;white-space:nowrap}
+
+  /* ---------- comentários ---------- */
+  .side{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+  .side-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line);white-space:nowrap;flex-wrap:wrap;row-gap:6px}
+  .side-head strong{font-weight:600}
+  .muted{color:var(--muted)}
+  .small{font-size:12px}
+  .toggle{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+  .list{flex:1;overflow:auto;padding:6px 10px}
+  .empty{color:var(--muted);text-align:center;padding:40px 16px;font-size:13px}
+  .c{padding:12px 8px;border-bottom:1px solid #1f1f24;border-radius:8px;transition:background .3s}
+  .c.flash{background:rgba(91,140,255,.12)}
+  .c.resolved{opacity:.5}
+  .pending{opacity:.6}
+  .pending .when::after{content:' · enviando…'}
+  .c-head{display:flex;align-items:center;gap:8px}
+  .av{width:26px;height:26px;border-radius:50%;background:#2a2a31;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none}
+  .av.owner{background:var(--accent-bg);color:var(--accent-ink)}
+  .author{font-weight:600;font-size:13px}
+  .tag{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--accent);margin-left:6px}
+  .when{margin-left:auto;font-size:12px;color:var(--muted)}
+  .tc{display:inline-block;margin:8px 0 4px 34px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--accent);background:rgba(91,140,255,.1);border:0;border-radius:4px;padding:2px 7px}
+  .tc:hover{background:rgba(91,140,255,.2)}
+  .c-text{margin-left:34px;white-space:pre-wrap;word-wrap:break-word}
+  .c-actions{margin:6px 0 0 34px;display:flex;gap:14px}
+  .c-actions button{background:none;border:0;padding:0;font-size:12px;color:var(--muted)}
+  .c-actions button:hover{color:var(--text)}
+  .c-actions button.danger{color:#ff8f8f}
+  .replies{margin:8px 0 0 34px;border-left:2px solid var(--line);padding-left:10px}
+  .reply{padding:8px 0}
+  .reply .c-text{margin-left:34px}
+
+  .composer{border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--panel)}
+  .composer input,.composer textarea,.modal input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;outline:none;resize:none}
+  .composer input:focus,.composer textarea:focus,.modal input:focus{border-color:var(--accent)}
+  .composer input::placeholder,.composer textarea::placeholder,.modal input::placeholder{color:#9a9aa8;opacity:1} /* contraste 4.5:1 sobre o fundo do campo */
+  .composer-foot{display:flex;align-items:center;gap:8px}
+  .chip{font-size:12px;font-variant-numeric:tabular-nums;color:var(--accent);background:rgba(91,140,255,.1);border-radius:4px;padding:3px 8px;white-space:nowrap}
+  .whoami{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .whoami button{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font-size:12px}
+  .reply-info{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  .reply-info button{background:none;border:0;color:var(--muted);padding:0}
+  .locked{font-size:13px;color:var(--muted);text-align:center;padding:6px}
+
+  /* ---------- modal / toast ---------- */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
+  .modal-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px}
+  .modal-card h3{margin:0;font-size:16px}
+  .modal-card p{margin:0;color:var(--muted)}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#222228;border:1px solid var(--line);padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:all .2s;z-index:30;display:flex;gap:12px;align-items:center}
+  .toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
+  .toast button{background:none;border:0;color:var(--accent);font-weight:600;padding:0}
+
+  /* ---------- tela de entrada: o revisor digita o nome (sem cadastro, sem e-mail) ---------- */
+  .gate{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+  .gate-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:10px}
+  .gate-brand{font-weight:700;color:var(--muted);font-size:14px;letter-spacing:.2px}
+  .gate-title{font-size:22px;line-height:1.25;margin:0}
+  .gate-lead{margin:0 0 6px;color:var(--text);font-size:16px}
+  .gate-card label{color:var(--muted);font-size:13px}
+  .gate-card input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px 14px;font-size:16px;min-height:48px;outline:none}
+  .gate-card input:focus{border-color:var(--accent)}
+  .gate-card .btn.big{min-height:48px;font-size:16px;font-weight:600;justify-content:center}
+  .gate-note{margin:2px 0 0;color:var(--muted);font-size:13px}
+  .gate-panel{align-self:center;margin-top:18px;padding:12px 10px;color:var(--accent);font-size:14px;text-decoration:none}
+  .gate-panel:hover{text-decoration:underline}
+  .gate-panel:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+  /* ---------- celular ---------- */
+  @media (max-width:900px){
+    .top{height:auto;flex-wrap:wrap;padding:12px 14px;gap:10px}
+    .sep{display:none}
+    .job{flex-basis:100%;order:3}
+    .actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+    .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+    .layout{display:block;height:auto}
+    .stage{padding:10px}
+    .playerbox{flex:none}
+    .player{flex:none}
+    video{height:auto;max-height:72vh}
+    .side{border-left:0;border-top:1px solid var(--line)}
+    .list{overflow:visible}
+    .composer{position:sticky;bottom:0}
+    /* 16px nos campos: com menos que isso o iPhone dá zoom sozinho ao tocar e desloca a tela */
+    input,textarea,select{font-size:16px}
+    /* caixa de comentário mais baixa: sobra mais tela pra ler os comentários */
+    /* vídeo fixo no topo enquanto rola os comentários (e tocar num comentário já mostra o quadro). Reel vertical fica de fora: é alto demais */
+    .stage{display:contents}
+    .stage > .banner{margin:10px 10px 0}
+    .playerbox{margin:10px}
+    .playerbox:has(.player:not(.vertical)){position:sticky;top:0;z-index:8;box-shadow:0 0 0 10px var(--bg),0 8px 14px 6px rgba(0,0,0,.45)}
+    .composer{padding:8px 12px;gap:6px}
+    .composer textarea{min-height:0;height:48px}
+    /* Reel vertical: não ocupa a tela inteira, os controles continuam à vista */
+    .player.vertical video{max-height:58vh}
+  }
+  @media (max-width:640px){
+    /* barra de progresso numa linha só dela (antes ficava com ~150px, impossível de arrastar) */
+    .controls{flex-wrap:wrap;row-gap:2px;padding:6px 12px 8px;gap:8px}
+    .bar{order:-1;flex:1 0 100%;height:32px}
+    .time{margin-right:auto}
+  }
+  /* dedo: alvos de toque maiores */
+  @media (pointer:coarse){
+    /* textos secundários um pouco maiores no celular (12px cansa a vista de quem não está acostumado) */
+    .muted,.small,.whoami,.toggle,.c-actions button,.pill{font-size:13px}
+    .modal .btn{padding:11px 16px}
+    .icon{padding:10px}
+    .speed{padding:8px 10px;min-width:48px}
+    .c-actions{gap:10px}
+    .c-actions button{padding:10px 6px}
+    .copyadj{padding:10px 4px}
+    .toggle{padding:8px 0}
+    .reply-info button{padding:8px}
+    .marker::after{content:'';position:absolute;inset:-14px}
+  }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span data-boot="brand">Thales Medeiros</span></div>
+    <div class="sep"></div>
+    <div class="job" id="job">Carregando…</div>
+    <div class="actions">
+      <select id="versionSel" hidden aria-label="Versão"></select>
+      <span id="statusPill" class="pill" hidden></span>
+      <a id="downloadBtn" class="btn" target="_blank" rel="noopener" hidden>Baixar</a>
+      <button id="approveBtn" class="btn primary" hidden>Aprovar versão</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <div id="oldBanner" class="banner" hidden></div>
+      <div class="playerbox" id="playerbox">
+        <div class="player" id="player">
+          <video id="video" playsinline preload="metadata" controlslist="nodownload noplaybackrate" disablepictureinpicture></video>
+          <button class="bigplay" id="bigPlay" aria-label="Play"></button>
+          <div class="overlay" id="overlay">Carregando…</div>
+        </div>
+        <div class="controls">
+          <button class="icon" id="playBtn" aria-label="Play/Pause"></button>
+          <span class="time" id="timeLbl">00:00 / 00:00</span>
+          <div class="bar" id="bar">
+            <div class="track"><div class="buf" id="buf"></div><div class="prog" id="prog"></div></div>
+            <div id="markers"></div>
+            <div class="hoverlbl" id="hoverLbl" hidden></div>
+          </div>
+          <button class="icon sm" id="prevFrame" title="Frame anterior ( , )" aria-label="Frame anterior"></button>
+          <button class="icon sm" id="nextFrame" title="Próximo frame ( . )" aria-label="Próximo frame"></button>
+          <button class="speed" id="qualBtn" title="Qualidade do vídeo" hidden>720p</button>
+          <button class="speed" id="speedBtn" title="Velocidade">1x</button>
+          <button class="icon" id="muteBtn" aria-label="Som"></button>
+          <button class="icon" id="fsBtn" aria-label="Tela cheia"></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="side-head">
+        <strong>Comentários</strong><span class="muted small" id="count"></span>
+        <button class="copyadj" id="copyAdj" type="button" hidden>Copiar ajustes</button>
+        <button class="copyadj" id="exportBtn" type="button" hidden>Exportar</button>
+        <label class="toggle"><input type="checkbox" id="showResolved"> resolvidos</label>
+      </div>
+      <div class="list" id="list"></div>
+      <form class="composer" id="composer" autocomplete="off" onsubmit="return false">
+        <div class="reply-info" id="replyInfo" hidden><span id="replyTxt"></span><button type="button" id="cancelReply">✕</button></div>
+        <input id="nameInput" placeholder="Seu nome" maxlength="60" hidden>
+        <textarea id="text" rows="2" maxlength="2000" placeholder="Deixe um comentário…"></textarea>
+        <div class="composer-foot">
+          <span class="chip" id="timeChip">00:00</span>
+          <span class="whoami" id="whoami"></span>
+          <button class="btn primary" id="sendBtn" type="submit">Enviar</button>
+        </div>
+      </form>
+      <div class="locked" id="locked" hidden>Versão anterior. Os comentários ficam só pra consulta.</div>
+    </aside>
+  </main>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">Aprovar versão</h3>
+      <p id="modalText"></p>
+      <input id="modalName" placeholder="Seu nome" maxlength="60" hidden>
+      <div class="modal-actions">
+        <button class="btn" id="modalCancel" type="button">Cancelar</button>
+        <button class="btn primary" id="modalOk" type="button">Aprovar</button>
+      </div>
+    </div>
+  </div>
+  <div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle" hidden>
+    <form class="gate-card" id="gateForm" autocomplete="on" onsubmit="return false">
+      <div class="gate-brand"><span data-boot="brand">Thales Medeiros</span></div>
+      <h1 class="gate-title" id="gateTitle"></h1>
+      <p class="gate-lead">Para pedir ajustes neste vídeo, diga seu nome.</p>
+      <label for="gateName">Seu nome</label>
+      <input id="gateName" name="name" autocomplete="name" maxlength="60" placeholder="Ex.: Mariana Costa" enterkeyhint="go">
+      <button class="btn primary big" id="gateOk" type="submit">Entrar</button>
+      <p class="gate-note">É só para a equipe saber quem pediu cada ajuste. Sem e-mail e sem cadastro.</p>
+      <a class="gate-panel" id="gatePanel" href="#" target="_blank" rel="noopener" hidden>Painel do editor</a>
+    </form>
+  </div>
+
+  <div class="modal" id="loginModal" hidden>
+    <form class="modal-card" id="loginForm" role="dialog" aria-modal="true" aria-label="Entrar como editor" autocomplete="on" onsubmit="return false">
+      <h3>Entrar como editor</h3>
+      <p>Digite a sua senha de editor.</p>
+      <input id="loginPass" type="password" placeholder="Senha" autocomplete="current-password" maxlength="200">
+      <p class="small" id="loginErr" style="color:#ff8f8f" hidden></p>
+      <div class="modal-actions">
+        <button class="btn" id="loginCancel" type="button">Ver como cliente</button>
+        <button class="btn primary" id="loginOk" type="submit">Entrar</button>
+      </div>
+    </form>
+  </div>
+  <div class="modal" id="expModal" hidden>
+    <div class="modal-card">
+      <h3>Baixar comentários</h3>
+      <p>Escolha o que entra no arquivo.</p>
+      <select id="expScope" aria-label="Versões"></select>
+      <label class="small muted" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="expResolved" checked style="width:auto"> incluir resolvidos</label>
+      <div class="modal-actions">
+        <button class="btn" id="expCancel" type="button">Fechar</button>
+        <button class="btn" id="expJson" type="button" title="Arquivo de correções pro plugin do Premiere / After Effects">Plugin (JSON)</button>
+        <button class="btn" id="expCsv" type="button">Baixar CSV</button>
+        <button class="btn primary" id="expPdf" type="button">Baixar PDF</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastTxt"></span><button id="toastBtn" hidden></button></div>
+
+<script type="text/plain" id="app">
+  const CODE = __BOOT.code;
+  let EDITOR_KEY = __BOOT.editorKey;
+  const LOGIN_NEEDED = __BOOT.loginNeeded; // link "?editor=1" com senha ativa
+
+  // ---------- relatório de erros (vai pra aba "log" da planilha) ----------
+  const __rep = {};
+  function report(kind, msg, info) {
+    try {
+      const k = kind + '|' + msg + '|' + String(info || '').slice(0, 80);
+      if (__rep[k] || Object.keys(__rep).length >= 8) return;
+      __rep[k] = 1;
+      google.script.run.withFailureHandler(function () {}).logClient({
+        code: CODE, kind: kind, msg: String(msg || '').slice(0, 300),
+        info: String(info || '').slice(0, 250) + ' | ' + String(navigator.userAgent || '').slice(0, 140),
+      });
+    } catch (e) { /* relatório é só um extra */ }
+  }
+  let __ready = false;
+  window.addEventListener('error', function (e) {
+    report('js', e.message, (e.filename || '').split('/').pop() + ':' + e.lineno);
+    // se a página nem terminou de montar, mostra aviso em vez de tela vazia
+    if (!__ready) { var o = document.getElementById('overlay'); if (o) { o.hidden = false; o.innerHTML = 'Não deu pra abrir a revisão.<br><span class="small">Atualize a página. Se continuar, avise o ' + OWNER_NAME + '.</span>'; } }
+  });
+  window.addEventListener('unhandledrejection', function (e) { report('promise', (e.reason && e.reason.message) || e.reason || '', ''); });
+  const OWNER_NAME = __BOOT.ownerName;
+  const PANEL_URL = __BOOT.panelUrl; // endereço do painel (vazio se a senha de editor não está ativa)
+  const BRAND_NAME = __BOOT.brand; // marca (vem do servidor: cada instalação tem a sua)
+  const INITIAL = __BOOT.initial;
+
+  const $ = (id) => document.getElementById(id);
+  const video = $('video');
+  const ICON = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+    vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+    mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>',
+    prev: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="2.5" height="14" rx="1"/><path d="M19 6.2v11.6a.8.8 0 0 1-1.2.7L9.5 12.7a.8.8 0 0 1 0-1.4l8.3-5.8a.8.8 0 0 1 1.2.7z"/></svg>',
+    next: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="16.5" y="5" width="2.5" height="14" rx="1"/><path d="M5 6.2v11.6a.8.8 0 0 0 1.2.7l8.3-5.8a.8.8 0 0 0 0-1.4L6.2 5.5A.8.8 0 0 0 5 6.2z"/></svg>',
+    fs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',
+  };
+
+  // ---------- armazenamento local (com plano B em memória) ----------
+  const mem = {};
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return mem[k] || null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { mem[k] = v; } },
+  };
+
+  const state = { data: null, idx: -1, replyTo: '', showResolved: false };
+
+  // ---------- apagar o próprio comentário ----------
+  // Cada navegador tem uma chave secreta (só o hash dela vai pro servidor) e lembra os ids que escreveu.
+  // Só dá pra apagar comentário feito neste mesmo navegador; o editor apaga qualquer um.
+  const MINE_K = 'rv_mine_' + CODE;
+  const mineSet = () => { try { return new Set(JSON.parse(store.get(MINE_K) || '[]')); } catch (e) { return new Set(); } };
+  function addMine(id) { const s = mineSet(); s.add(id); store.set(MINE_K, JSON.stringify([...s].slice(-300))); }
+  function ownerKey() {
+    let k = store.get('rv_ok');
+    if (!k || !/^[A-Za-z0-9_-]{16,64}$/.test(k)) {
+      const b = new Uint8Array(24); (window.crypto || window.msCrypto).getRandomValues(b);
+      k = Array.from(b, (x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+      store.set('rv_ok', k);
+    }
+    return k;
+  }
+  const canDelete = (c) => !c.pending && (!!EDITOR_KEY || mineSet().has(c.id));
+
+  function api(fn, ...args) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+    });
+  }
+
+  // ---------- helpers ----------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function fmt(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    const p = (n) => String(n).padStart(2, '0');
+    return h ? `${h}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`;
+  }
+  // Timecode: cliente vê 00:12; no modo editor aparece com frames (00:12:05).
+  let fps = 0; // detectado ao tocar; até lá usa 30
+  function tc(s) {
+    if (!EDITOR_KEY) return fmt(s);
+    const r = fps || 30;
+    const f = Math.min(Math.round(r) - 1, Math.floor(((s || 0) % 1) * r + 1e-6));
+    return `${fmt(s)}:${String(Math.max(0, f)).padStart(2, '0')}`;
+  }
+  function rel(iso) {
+    const d = new Date(iso); const diff = (Date.now() - d) / 1000;
+    if (!iso || isNaN(d)) return '';
+    if (diff < 60) return 'agora';
+    if (diff < 3600) return `há ${Math.floor(diff / 60)} min`;
+    if (diff < 86400) return `há ${Math.floor(diff / 3600)} h`;
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  }
+  function dateBR(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+  let toastTimer;
+  function toast(msg, btnLabel, onBtn) {
+    $('toastTxt').textContent = msg;
+    const b = $('toastBtn');
+    b.hidden = !btnLabel;
+    if (btnLabel) { b.textContent = btnLabel; b.onclick = () => { $('toast').classList.remove('show'); onBtn(); }; }
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('show'), btnLabel ? 10000 : 3500);
+  }
+  function errMsg(e) { return (e && e.message) ? e.message.replace(/^Error:\s*/, '') : 'Algo deu errado. Tente de novo.'; }
+
+  const myName = () => EDITOR_KEY ? OWNER_NAME : (store.get('rv_name') || '');
+  const cur = () => state.data && state.data.versions[state.idx];
+  const isLatest = () => state.data && state.idx === state.data.versions.length - 1;
+  const approvalFor = (fileId) => state.data.approvals.filter((a) => a.fileId === fileId).pop();
+
+  // ---------- carregar ----------
+  // 1ª carga: os dados já vêm dentro da página (INITIAL), sem esperar o servidor.
+  function start(d) {
+    state.data = d;
+    $('job').innerHTML = `<b>${esc(d.title)}</b>`;
+    if (!d.versions.length) {
+      $('overlay').textContent = 'O vídeo ainda não foi enviado. Volte daqui a pouco.';
+      $('composer').hidden = true;
+      renderComments();
+      return;
+    }
+    selectVersion(d.versions.length - 1);
+  }
+
+  // Atualizações: o servidor só manda tudo de novo se algo mudou (token).
+  let polling = false, pollFails = 0, nextPoll = 0;
+  async function refresh() {
+    if (polling || !state.data) return;
+    polling = true;
+    try {
+      const d = await api('poll', CODE, EDITOR_KEY, state.data.token);
+      pollFails = 0; nextPoll = 0;
+      if (d.same) return;
+      applyData(d, false);
+    } catch (e) { pollFails++; nextPoll = Date.now() + Math.min(300000, 30000 * Math.pow(2, pollFails)); /* recua: 1, 2, 4… min */ }
+    finally { polling = false; }
+  }
+  // pular = true: versão nova vai direto pra tela (a página rápida abriu com os dados da última visita e o
+  // cliente voltou justamente pra ver a nova). false (poll de 30 s): só avisa, pra não trocar o vídeo no meio.
+  function applyData(d, pular) {
+    const prevLen = state.data.versions.length;
+    const prevFile = cur() && cur().fileId;
+    // mantém comentários que ainda estão sendo enviados
+    const pending = state.data.comments.filter((c) => c.pending);
+    d.comments = d.comments.concat(pending);
+    state.data = d;
+    $('job').innerHTML = `<b>${esc(d.title)}</b>`;
+    if (prevLen === 0 && d.versions.length) { $('composer').hidden = false; selectVersion(d.versions.length - 1); return; }
+    const idx = d.versions.findIndex((v) => v.fileId === prevFile);
+    state.idx = idx >= 0 ? idx : d.versions.length - 1;
+    if (idx < 0 && d.versions.length) selectVersion(state.idx);
+    else if (d.versions.length > prevLen && pular) selectVersion(d.versions.length - 1);
+    else if (d.versions.length > prevLen) {
+      const n = d.versions.length;
+      toast(`Nova versão disponível (V${n}).`, `Ver V${n}`, () => selectVersion(n - 1));
+    }
+    renderVersions(); renderStatus(); renderComments(); renderMarkers(); renderComposer();
+  }
+  // página rápida: os dados atuais chegaram depois de abrir com os da última visita
+  window.__rvFresh = function (d) { if (state.data && d && d.token !== state.data.token) applyData(d, true); };
+
+  function selectVersion(i) {
+    state.idx = i;
+    const v = cur();
+    if (video.dataset.fileId !== v.fileId) {
+      video.dataset.fileId = v.fileId;
+      loadVideo(v);
+    } else $('overlay').hidden = true;
+    clearReply();
+    renderVersions(); renderStatus(); renderComments(); renderMarkers(); renderComposer();
+  }
+
+  // ---------- carregar o vídeo (com plano B, tempo limite e "tentar de novo") ----------
+  let loadTimer = 0, hintTimer = 0, srcTry = 0, curSrc = null, resume = null;
+  const mb = (v) => { const s = (curSrc && curSrc.size) || v.size; return s ? Math.round(s / 1048576) : 0; };
+  const conexaoFraca = () => {
+    const cx = navigator.connection;
+    return !!cx && (cx.saveData === true || /(^|-)(2g|3g)$/.test(String(cx.effectiveType || '')));
+  };
+  // Escolhe qual arquivo tocar: a cópia leve (720p, ou 480p em conexão fraca) ou o original
+  function pick(v) {
+    const orig = { url: v.url, alt: v.alt, size: v.size, preload: v.preload, h: 0 };
+    const q = (v.q || []).filter((x) => x.url);
+    if (!q.length) return orig;
+    const want = store.get('rv_q');
+    if (want === 'orig') return orig;
+    const fixed = want && q.filter((x) => String(x.h) === want)[0];
+    if (fixed) return fixed;
+    const limite = conexaoFraca() ? 480 : 720;
+    const ok = q.filter((x) => x.h <= limite);
+    return ok.length ? ok[0] : q[q.length - 1]; // maior que cabe no limite; senão a menor que existe
+  }
+  function renderQual() {
+    const v = cur(), b = $('qualBtn');
+    b.hidden = !(v && v.q && v.q.length);
+    if (!b.hidden && curSrc) b.textContent = curSrc.h ? curSrc.h + 'p' : 'Original';
+  }
+  function showLoading(v) {
+    $('overlay').hidden = false;
+    $('overlay').innerHTML = '<span class="spin"></span><span id="ovTxt">Carregando vídeo…</span>';
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => {
+      const t = $('ovTxt');
+      if (t && !$('overlay').hidden) t.textContent = mb(v) > 150 ? `Arquivo grande (${mb(v)} MB), pode demorar um pouco…` : 'Ainda carregando…';
+    }, 4000);
+  }
+  function loadVideo(v) { srcTry = 0; curSrc = pick(v); renderQual(); startSrc(v, curSrc.url); }
+  function startSrc(v, url) {
+    showLoading(v);
+    // conexão ruim ou "economizar dados" ligado: não baixa o vídeo inteiro de antemão
+    video.preload = conexaoFraca() ? 'metadata' : (curSrc.preload || 'metadata');
+    if (v.poster && !resume) video.poster = v.poster; else video.removeAttribute('poster');
+    video.src = url;
+    video.load();
+    clearTimeout(loadTimer);
+    // se o navegador não leu nem o início do arquivo a tempo, troca pro plano B
+    loadTimer = setTimeout(() => { if (video.readyState < 1 && cur() === v) failSrc(v, 'sem resposta a tempo'); }, srcTry === 0 && curSrc.alt ? 8000 : 30000);
+  }
+  function failSrc(v, why) {
+    clearTimeout(loadTimer); clearTimeout(hintTimer);
+    report('video', why, `${v.name} ${curSrc.h ? curSrc.h + 'p ' : ''}${mb(v)}MB tentativa=${srcTry}`);
+    if (srcTry === 0 && curSrc.alt) { srcTry = 1; startSrc(v, curSrc.alt); return; }
+    // a cópia leve não abriu: volta pro arquivo original (sem lembrar disso pra próxima vez)
+    if (curSrc.h) { srcTry = 0; curSrc = { url: v.url, alt: v.alt, size: v.size, preload: v.preload, h: 0 }; renderQual(); startSrc(v, curSrc.url); return; }
+    $('overlay').hidden = false;
+    $('overlay').innerHTML = (EDITOR_KEY
+      ? 'Não deu pra carregar o vídeo.<br><span class="small">Confira se é MP4/H.264 e se a API_KEY está configurada (LEIA-ME, passo 5).</span>'
+      : `Não deu pra carregar o vídeo. Se continuar, avise o ${esc(OWNER_NAME)}.`) +
+      '<button class="btn" id="retryVideo" type="button">Tentar de novo</button>';
+    $('retryVideo').onclick = () => loadVideo(v);
+  }
+
+  // ---------- topo ----------
+  function renderVersions() {
+    const d = state.data, sel = $('versionSel');
+    sel.hidden = d.versions.length < 1;
+    sel.innerHTML = d.versions.slice().reverse().map((v) =>
+      `<option value="${v.n - 1}">V${v.n}${v.n === d.versions.length ? ' · atual' : ''}</option>`).join('');
+    sel.value = String(state.idx);
+
+    const b = $('oldBanner');
+    if (!isLatest()) {
+      b.hidden = false;
+      b.innerHTML = `<span>Você está vendo a <b>V${cur().n}</b>, uma versão anterior.</span><button type="button" id="goLatest">Ir pra versão atual</button>`;
+      $('goLatest').onclick = () => selectVersion(d.versions.length - 1);
+    } else b.hidden = true;
+  }
+
+  function renderStatus() {
+    const v = cur(); if (!v) return;
+    const ap = approvalFor(v.fileId);
+    const pill = $('statusPill');
+    pill.hidden = false;
+    pill.className = 'pill' + (ap ? ' ok' : '');
+    pill.textContent = ap ? `✓ Aprovado por ${ap.author} · ${new Date(ap.at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}` : 'Em revisão';
+    pill.title = pill.textContent;
+    $('approveBtn').hidden = !isLatest() || !!ap;
+    const dl = $('downloadBtn');
+    dl.hidden = !state.data.download;
+    // ATENÇÃO: nada de "//" dentro de crases. O Google tira como se fosse comentário e quebra a página.
+    dl.href = v.dl || ('https://drive.usercontent.google.com/download?id=' + v.fileId + '&export=download&confirm=t');
+  }
+
+  // ---------- comentários ----------
+  function renderComments() {
+    const d = state.data, v = cur(), list = $('list');
+    if (!v) { list.innerHTML = '<div class="empty">Nenhum comentário ainda.</div>'; $('count').textContent = ''; return; }
+    const all = d.comments.filter((c) => c.fileId === v.fileId);
+    const tops = all.filter((c) => !c.parentId).sort((a, b) => a.time - b.time || a.createdAt.localeCompare(b.createdAt));
+    const open = tops.filter((c) => !c.resolved).length;
+    $('count').textContent = tops.length ? `· ${open} em aberto` : '';
+    const visible = tops.filter((c) => state.showResolved || !c.resolved);
+    if (!visible.length) {
+      list.innerHTML = `<div class="empty">${tops.length ? 'Tudo resolvido por aqui. ✓' : (isLatest() ? 'Nenhum comentário ainda.<br>Pause o vídeo e escreva aqui embaixo. O tempo vai junto.' : 'Sem comentários nessa versão.')}</div>`;
+      return;
+    }
+    const ro = !isLatest();
+    list.innerHTML = visible.map((c) => {
+      const replies = all.filter((r) => r.parentId === c.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      return `<div class="c ${c.resolved ? 'resolved' : ''} ${c.pending ? 'pending' : ''}" data-id="${esc(c.id)}">
+        ${head(c)}
+        <button class="tc" data-t="${c.time}">${tc(c.time)}</button>
+        <div class="c-text">${esc(c.text)}</div>
+        ${ro || c.pending ? '' : `<div class="c-actions">
+          <button data-act="reply" data-id="${esc(c.id)}">Responder</button>
+          <button data-act="resolve" data-id="${esc(c.id)}">${c.resolved ? 'Reabrir' : '✓ Resolver'}</button>
+          ${canDelete(c) ? `<button data-act="del" data-id="${esc(c.id)}">Apagar</button>` : ''}
+        </div>`}
+        ${replies.length ? `<div class="replies">${replies.map((r) => `<div class="reply ${r.pending ? 'pending' : ''}">${head(r)}<div class="c-text">${esc(r.text)}</div>${!ro && canDelete(r) ? `<div class="c-actions"><button data-act="del" data-id="${esc(r.id)}">Apagar</button></div>` : ''}</div>`).join('')}</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+  function head(c) {
+    const initial = esc((c.author || '?').trim().charAt(0).toUpperCase());
+    return `<div class="c-head"><span class="av ${c.isOwner ? 'owner' : ''}">${initial}</span>
+      <span class="author">${esc(c.author)}${c.isOwner ? '<span class="tag">Editor</span>' : ''}</span>
+      <span class="when">${rel(c.createdAt)}</span></div>`;
+  }
+
+  $('list').addEventListener('click', async (e) => {
+    const tcBtn = e.target.closest('.tc');
+    if (tcBtn) { seek(Number(tcBtn.dataset.t)); video.pause(); return; }
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const c = state.data.comments.find((x) => x.id === btn.dataset.id);
+    if (!c || c.pending) return;
+    if (btn.dataset.act === 'reply') {
+      state.replyTo = c.id;
+      $('replyInfo').hidden = false;
+      $('replyTxt').textContent = `Respondendo ${c.author} em ${tc(c.time)}`;
+      renderComposer();
+      $('text').focus();
+    } else if (btn.dataset.act === 'resolve') {
+      const next = !c.resolved;
+      c.resolved = next; renderComments(); renderMarkers();
+      try { await api('setResolved', CODE, c.id, next); }
+      catch (err) { c.resolved = !next; renderComments(); renderMarkers(); toast(errMsg(err)); }
+    } else if (btn.dataset.act === 'del') {
+      // 1º toque pede confirmação; 2º apaga (sem janela do navegador, que não funciona direito aqui dentro)
+      if (btn.dataset.armed !== '1') {
+        btn.dataset.armed = '1'; btn.textContent = 'Confirmar apagar?'; btn.classList.add('danger');
+        setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = ''; btn.textContent = 'Apagar'; btn.classList.remove('danger'); } }, 4000);
+        return;
+      }
+      const before = state.data.comments;
+      state.data.comments = before.filter((x) => x.id !== c.id && x.parentId !== c.id);
+      renderComments(); renderMarkers();
+      try { await api('deleteComment', CODE, c.id, ownerKey(), EDITOR_KEY); toast('Comentário apagado.'); }
+      catch (err) { state.data.comments = before; renderComments(); renderMarkers(); toast(errMsg(err)); }
+    }
+  });
+
+  function flash(id) {
+    const el = document.querySelector(`.c[data-id="${CSS.escape(id)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200);
+  }
+
+  $('showResolved').addEventListener('change', (e) => { state.showResolved = e.target.checked; renderComments(); });
+
+  // ---------- caixa de comentário ----------
+  function renderComposer() {
+    const ro = !isLatest();
+    $('composer').hidden = ro || !cur();
+    $('locked').hidden = !ro;
+    const name = myName();
+    $('nameInput').hidden = !!name;
+    if (EDITOR_KEY) $('whoami').innerHTML = `como <b>${esc(OWNER_NAME)}</b>` + (store.get('rv_ed') === EDITOR_KEY ? ' · <button type="button" id="logout">sair</button>' : '');
+    else if (name) $('whoami').innerHTML = `como <b>${esc(name)}</b> · <button type="button" id="changeName">trocar</button>`;
+    else $('whoami').textContent = '';
+    const lo = $('logout');
+    if (lo) lo.onclick = () => { store.set('rv_ed', ''); location.reload(); };
+    const cn = $('changeName');
+    if (cn) cn.onclick = () => { store.set('rv_name', ''); $('gateName').value = ''; renderComposer(); openGate(); };
+    updateChip();
+  }
+  function updateChip() {
+    if (state.replyTo) {
+      const p = state.data.comments.find((c) => c.id === state.replyTo);
+      $('timeChip').textContent = p ? tc(p.time) : '';
+      $('text').placeholder = 'Escreva sua resposta…';
+    } else {
+      $('timeChip').textContent = tc(video.currentTime);
+      $('text').placeholder = `Comentar em ${tc(video.currentTime)}…`;
+    }
+  }
+  function clearReply() { state.replyTo = ''; $('replyInfo').hidden = true; updateChip(); }
+  $('cancelReply').onclick = clearReply;
+
+  $('text').addEventListener('focus', () => { if (!video.paused) video.pause(); });
+  $('text').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('composer').requestSubmit(); }
+  });
+
+  $('composer').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = $('text').value.trim();
+    if (!text) { $('text').focus(); return; }
+    let name = myName();
+    if (!name) {
+      name = $('nameInput').value.trim();
+      if (!name) { $('nameInput').focus(); toast('Digite seu nome antes de enviar.'); return; }
+      store.set('rv_name', name);
+    }
+    const v = cur();
+    const parentId = state.replyTo;
+    const parent = parentId && state.data.comments.find((c) => c.id === parentId);
+    // Otimista: aparece na hora; o servidor confirma em segundo plano.
+    const temp = {
+      id: 'tmp-' + Date.now(), fileId: v.fileId, time: parent ? parent.time : video.currentTime,
+      text, author: EDITOR_KEY ? OWNER_NAME : name, isOwner: !!EDITOR_KEY,
+      parentId, resolved: false, createdAt: new Date().toISOString(), pending: true,
+    };
+    state.data.comments.push(temp);
+    $('text').value = '';
+    clearReply(); renderComposer(); renderComments(); renderMarkers();
+    flash(parentId || temp.id);
+    try {
+      const c = await api('addComment', {
+        code: CODE, fileId: v.fileId, time: temp.time, text,
+        author: name, parentId, editorKey: EDITOR_KEY, ownerKey: ownerKey(),
+      });
+      addMine(c.id);
+      // remove o temporário; adiciona o real se a atualização automática ainda não trouxe
+      state.data.comments = state.data.comments.filter((x) => x !== temp && x.id !== temp.id);
+      if (!state.data.comments.some((x) => x.id === c.id)) state.data.comments.push(c);
+    } catch (err) {
+      state.data.comments = state.data.comments.filter((c) => c !== temp);
+      if (!$('text').value) $('text').value = text; // devolve o texto pra não perder
+      toast(errMsg(err));
+    }
+    renderComments(); renderMarkers();
+  });
+
+  // ---------- aprovar ----------
+  $('approveBtn').onclick = () => {
+    const v = cur();
+    $('modalText').textContent = `Confirma que a V${v.n} está aprovada? O ${OWNER_NAME} recebe um aviso.`;
+    $('modalName').hidden = !!myName();
+    $('modal').hidden = false;
+  };
+  $('modalCancel').onclick = () => { $('modal').hidden = true; };
+  $('modalOk').onclick = async () => {
+    let name = myName();
+    if (!name) {
+      name = $('modalName').value.trim();
+      if (!name) { $('modalName').focus(); return; }
+      store.set('rv_name', name);
+    }
+    $('modalOk').disabled = true;
+    try {
+      const ap = await api('approve', CODE, cur().fileId, name, EDITOR_KEY);
+      state.data.approvals.push(ap);
+      $('modal').hidden = true;
+      renderStatus(); renderComposer();
+      toast('Versão aprovada. Valeu! ✓');
+    } catch (err) { toast(errMsg(err)); }
+    finally { $('modalOk').disabled = false; }
+  };
+
+  // ---------- player ----------
+  $('bigPlay').innerHTML = ICON.play;
+  $('muteBtn').innerHTML = ICON.vol;
+  $('fsBtn').innerHTML = ICON.fs;
+  $('playBtn').innerHTML = ICON.play;
+
+  function togglePlay() { if (video.paused) video.play().catch(() => {}); else video.pause(); }
+  function seek(t) { if (!isFinite(video.duration)) return; video.currentTime = Math.min(Math.max(0, t), video.duration); }
+
+  $('bigPlay').onclick = togglePlay;
+  video.addEventListener('click', togglePlay);
+  $('playBtn').onclick = togglePlay;
+  video.addEventListener('play', () => { $('playBtn').innerHTML = ICON.pause; $('player').classList.add('playing'); });
+  video.addEventListener('pause', () => { $('playBtn').innerHTML = ICON.play; $('player').classList.remove('playing'); updateChip(); });
+  video.addEventListener('loadedmetadata', () => {
+    clearTimeout(loadTimer); clearTimeout(hintTimer);
+    $('overlay').hidden = true;
+    $('player').classList.toggle('vertical', video.videoHeight > video.videoWidth);
+    if (resume) { // trocou a qualidade: volta pro mesmo ponto e continua tocando se estava
+      const r = resume; resume = null;
+      try { video.currentTime = r.t; } catch (e) { /* ainda sem duração */ }
+      if (r.play) video.play().catch(() => {});
+    }
+    updateTime(); renderMarkers();
+  });
+  video.addEventListener('timeupdate', updateTime);
+  video.addEventListener('seeked', updateChip);
+  video.addEventListener('progress', () => {
+    if (video.buffered.length && video.duration) {
+      $('buf').style.width = (video.buffered.end(video.buffered.length - 1) / video.duration * 100) + '%';
+    }
+  });
+  video.addEventListener('error', () => {
+    const v = cur(); if (!v || video.dataset.fileId !== v.fileId) return;
+    const c = video.error ? video.error.code : 0;
+    failSrc(v, 'erro de mídia ' + c);
+  });
+  // buffering durante a reprodução: mostra um indicador em vez de parecer travado
+  video.addEventListener('waiting', () => $('player').classList.add('buffering'));
+  ['playing', 'canplay', 'pause', 'seeked'].forEach((n) => video.addEventListener(n, () => $('player').classList.remove('buffering')));
+
+  function updateTime() {
+    const d = video.duration || 0;
+    $('timeLbl').textContent = `${tc(video.currentTime)} / ${fmt(d)}`;
+    $('prog').style.width = d ? (video.currentTime / d * 100) + '%' : '0';
+    if (video.paused) updateChip();
+  }
+
+  function renderMarkers() {
+    const box = $('markers'), v = cur(), d = video.duration;
+    if (!v || !d || !isFinite(d)) { box.innerHTML = ''; return; }
+    const tops = state.data.comments.filter((c) => c.fileId === v.fileId && !c.parentId);
+    box.innerHTML = tops.map((c) =>
+      `<span class="marker ${c.resolved ? 'res' : ''}" data-id="${esc(c.id)}" data-t="${c.time}" style="left:${Math.min(100, c.time / d * 100)}%;top:5px" title="${esc(c.author)}: ${esc(c.text.slice(0, 80))}"></span>`).join('');
+  }
+
+  // barra de progresso: clicar/arrastar
+  const bar = $('bar');
+  let dragging = false;
+  function barT(e) { const r = bar.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (video.duration || 0); }
+  bar.addEventListener('pointerdown', (e) => {
+    const m = e.target.closest('.marker');
+    if (m) { dragging = true; bar.setPointerCapture(e.pointerId); /* tocou perto de um marcador e arrastou: continua a arrastar */ seek(Number(m.dataset.t)); video.pause(); if (!state.showResolved && m.classList.contains('res')) { state.showResolved = true; $('showResolved').checked = true; renderComments(); } flash(m.dataset.id); return; }
+    dragging = true; bar.setPointerCapture(e.pointerId); seek(barT(e));
+  });
+  bar.addEventListener('pointermove', (e) => {
+    const lbl = $('hoverLbl');
+    if (!video.duration) return;
+    const r = bar.getBoundingClientRect();
+    lbl.hidden = false; lbl.style.left = (e.clientX - r.left) + 'px'; lbl.textContent = fmt(barT(e));
+    if (dragging) seek(barT(e));
+  });
+  bar.addEventListener('pointerup', () => { dragging = false; });
+  bar.addEventListener('pointerleave', () => { $('hoverLbl').hidden = true; });
+
+  $('muteBtn').onclick = () => { video.muted = !video.muted; $('muteBtn').innerHTML = video.muted ? ICON.mute : ICON.vol; };
+  $('fsBtn').onclick = () => {
+    const box = $('playerbox');
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (box.requestFullscreen) box.requestFullscreen().catch(() => video.webkitEnterFullscreen && video.webkitEnterFullscreen());
+      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+    } catch (e) {}
+  };
+
+  // ---------- revisão fina: frame a frame, velocidade, fps ----------
+  $('prevFrame').innerHTML = ICON.prev;
+  $('nextFrame').innerHTML = ICON.next;
+  function stepFrame(dir) {
+    video.pause();
+    const r = fps || 30;
+    // vai pro meio do frame vizinho (evita cair na borda e repetir o mesmo frame)
+    const cur = Math.floor(video.currentTime * r + 1e-6);
+    seek((cur + dir + 0.5) / r);
+  }
+  $('prevFrame').onclick = () => stepFrame(-1);
+  $('nextFrame').onclick = () => stepFrame(1);
+
+  // qualidade: alterna entre as cópias leves e o original (guarda a escolha neste aparelho)
+  $('qualBtn').onclick = () => {
+    const v = cur(); if (!v || !v.q || !v.q.length || !curSrc) return;
+    const opts = v.q.map((x) => String(x.h)).concat('orig');
+    const now = curSrc.h ? String(curSrc.h) : 'orig';
+    const next = opts[(opts.indexOf(now) + 1) % opts.length];
+    store.set('rv_q', next);
+    resume = { t: video.currentTime || 0, play: !video.paused };
+    loadVideo(v);
+  };
+
+  const SPEEDS = [1, 1.5, 2, 0.5];
+  $('speedBtn').onclick = () => {
+    const i = (SPEEDS.indexOf(video.playbackRate) + 1) % SPEEDS.length;
+    video.playbackRate = SPEEDS[i];
+    $('speedBtn').textContent = SPEEDS[i] + 'x';
+  };
+  video.addEventListener('ratechange', () => { $('speedBtn').textContent = video.playbackRate + 'x'; });
+
+  // Descobre o fps real olhando o intervalo entre frames enquanto toca
+  const RATES = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60];
+  function detectFps() {
+    if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
+    let last = null; const deltas = [];
+    const cb = (now, meta) => {
+      if (last !== null) { const d = meta.mediaTime - last; if (d > 0.005 && d < 0.1) deltas.push(d); }
+      last = meta.mediaTime;
+      if (deltas.length < 24) { video.requestVideoFrameCallback(cb); return; }
+      deltas.sort((a, b) => a - b);
+      const raw = 1 / deltas[Math.floor(deltas.length / 2)];
+      fps = RATES.reduce((a, b) => Math.abs(b - raw) < Math.abs(a - raw) ? b : a);
+      updateTime(); renderComments(); updateChip();
+    };
+    video.requestVideoFrameCallback(cb);
+  }
+  video.addEventListener('loadedmetadata', () => { fps = 0; detectFps(); });
+
+  // Lista de ajustes (modo editor): copia os comentários em aberto como checklist
+  if (EDITOR_KEY) { $('copyAdj').hidden = false; document.body.classList.add('ed'); }
+  $('copyAdj').onclick = async () => {
+    const v = cur(); if (!v) return;
+    const open = state.data.comments
+      .filter((c) => c.fileId === v.fileId && !c.parentId && !c.resolved && !c.isOwner && !c.pending)
+      .sort((a, b) => a.time - b.time);
+    if (!open.length) { toast('Nenhum ajuste em aberto nessa versão.'); return; }
+    const text = `${state.data.title} · V${v.n} · ${open.length} ajuste${open.length > 1 ? 's' : ''}\n\n` +
+      open.map((c) => `☐ ${tc(c.time)} · ${c.author}: ${c.text.replace(/\s*\n\s*/g, ' / ')}`).join('\n');
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) {
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove();
+    }
+    toast(ok ? `${open.length} ajuste${open.length > 1 ? 's' : ''} copiado${open.length > 1 ? 's' : ''} ✓` : 'Não deu pra copiar.');
+  };
+
+  // ---------- exportar comentários (CSV / PDF), tudo no navegador ----------
+  if (EDITOR_KEY) $('exportBtn').hidden = false;
+  $('exportBtn').onclick = () => {
+    const d = state.data, v = cur(); if (!d || !v) return;
+    $('expScope').innerHTML = `<option value="cur">Só a V${v.n}${v.n === d.versions.length ? ' (atual)' : ''}</option>` +
+      (d.versions.length > 1 ? '<option value="all">Todas as versões</option>' : '');
+    $('expModal').hidden = false;
+  };
+  $('expCancel').onclick = () => { $('expModal').hidden = true; };
+
+  // Monta as linhas: cada comentário principal seguido das respostas
+  function exportRows() {
+    const d = state.data, v = cur();
+    const vers = $('expScope').value === 'all' ? d.versions : [v];
+    const withRes = $('expResolved').checked;
+    const rows = [];
+    vers.forEach((ver) => {
+      const all = d.comments.filter((c) => c.fileId === ver.fileId && !c.pending);
+      all.filter((c) => !c.parentId && (withRes || !c.resolved))
+        .sort((a, b) => a.time - b.time || a.createdAt.localeCompare(b.createdAt))
+        .forEach((c) => {
+          rows.push({ v: ver.n, c, reply: false, time: c.time });
+          all.filter((r) => r.parentId === c.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+            .forEach((r) => rows.push({ v: ver.n, c: r, reply: true, time: c.time, status: c.resolved }));
+        });
+    });
+    return rows;
+  }
+  function hms(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    const p = (n) => String(n).padStart(2, '0');
+    return `${Math.floor(s / 3600)}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
+  }
+  function fileBase() {
+    const sc = $('expScope').value === 'all' ? 'todas-versoes' : 'V' + cur().n;
+    return `Comentarios - ${state.data.title} - ${sc}`.replace(/[\\/:*?"<>|]+/g, '').trim();
+  }
+  function saveBlob(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function dateTimeBR(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' ');
+  }
+
+  $('expCsv').onclick = () => {
+    const rows = exportRows();
+    if (!rows.length) { toast('Nenhum comentário pra exportar.'); return; }
+    // Texto que começa com = + - @ vira fórmula no Excel: prefixa com apóstrofo
+    const q = (s) => { s = String(s == null ? '' : s); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const head = ['Versão', 'Timecode', 'Segundos', 'Autor', 'Tipo', 'Comentário', 'Status', 'Data'];
+    const lines = [head.map(q).join(';')];
+    rows.forEach((r) => {
+      const status = r.reply ? '' : (r.c.resolved ? 'Resolvido' : 'Em aberto');
+      lines.push(['V' + r.v, hms(r.time), String(Math.round(r.time * 100) / 100).replace('.', ','), r.c.author,
+        r.reply ? 'Resposta' : (r.c.isOwner ? 'Comentário do editor' : 'Comentário'),
+        r.c.text, status, dateTimeBR(r.c.createdAt)].map(q).join(';'));
+    });
+    // BOM pro Excel abrir os acentos certos; ";" é o separador do Excel em português
+    saveBlob(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), fileBase() + '.csv');
+    toast(`CSV baixado (${rows.length} linha${rows.length > 1 ? 's' : ''}) ✓`);
+  };
+
+  // Tempo no formato do Premiere (hh:mm:ss:ff), com o fps do vídeo (30 se ainda não foi detectado)
+  function tcFull(s) {
+    const r = fps || 30, p = (n) => String(n).padStart(2, '0');
+    const f = Math.round(s * r), sec = Math.floor(f / r);
+    return `${p(Math.floor(sec / 3600))}:${p(Math.floor((sec % 3600) / 60))}:${p(sec % 60)}:${p(f - sec * r)}`;
+  }
+
+  // Monta o arquivo de correções (docs/FORMATO-CORRECOES.md). O JSON baixado e o que vai dentro do PDF são o mesmo.
+  // Formato estável de propósito: o plugin lê "schema" e "versoes[].correcoes[]"; campo novo entra sem quebrar quem já lê.
+  function buildCorrecoes() {
+    const d = state.data;
+    const vers = $('expScope').value === 'all' ? d.versions : [cur()];
+    const withRes = $('expResolved').checked;
+    const r = fps || 30;
+    const resp = (c) => ({ id: c.id, autor: c.author, texto: c.text, editor: !!c.isOwner, criadoEm: c.createdAt });
+    return {
+      schema: 'revisoes.correcoes/1',
+      exportadoEm: new Date().toISOString(),
+      projeto: { codigo: CODE, titulo: d.title },
+      fps: r, fpsDetectado: !!fps,
+      versoes: vers.map((ver) => {
+        const all = d.comments.filter((c) => c.fileId === ver.fileId && !c.pending);
+        return {
+          numero: ver.n, arquivo: ver.name, atual: ver.n === d.versions.length, enviadaEm: ver.date || '',
+          correcoes: all.filter((c) => !c.parentId && (withRes || !c.resolved))
+            .sort((a, b) => a.time - b.time || a.createdAt.localeCompare(b.createdAt))
+            .map((c) => ({
+              id: c.id, tempo: Math.round(c.time * 1000) / 1000, timecode: tcFull(c.time), quadro: Math.round(c.time * r),
+              autor: c.author, texto: c.text, editor: !!c.isOwner, resolvido: !!c.resolved, criadoEm: c.createdAt,
+              respostas: all.filter((x) => x.parentId === c.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(resp),
+            })),
+        };
+      }),
+    };
+  }
+  const contarCorrecoes = (j) => j.versoes.reduce((s, x) => s + x.correcoes.length, 0);
+
+  $('expJson').onclick = () => {
+    if (!state.data || !cur()) return;
+    const out = buildCorrecoes(), n = contarCorrecoes(out);
+    if (!n) { toast('Nenhum comentário pra exportar.'); return; }
+    saveBlob(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json;charset=utf-8' }), fileBase().replace(/^Comentarios/, 'Correcoes') + '.json');
+    toast(`Arquivo do plugin baixado (${n} correç${n > 1 ? 'ões' : 'ão'}) ✓`);
+  };
+
+  // PDF simples feito à mão (texto, Helvetica, A4): sem biblioteca e sem depender de impressão
+  function pdfWin(s) {
+    const map = { '–': '-', '—': '-', '“': '"', '”': '"', '‘': "'", '’': "'", '…': '...', '•': '-', '✓': 'v', '☐': '[ ]', '·': '·', '→': '>', '↳': '>' };
+    let o = '';
+    for (const ch of String(s).normalize('NFC')) {
+      const k = map[ch] !== undefined ? map[ch] : ch;
+      for (const c of k) o += c.charCodeAt(0) < 256 ? c : '?';
+    }
+    return o;
+  }
+  function pdfWrap(text, max) {
+    const out = [];
+    String(text).split(/\r?\n/).forEach((para) => {
+      let line = '';
+      para.split(/\s+/).filter(Boolean).forEach((w) => {
+        while (w.length > max) { if (line) { out.push(line); line = ''; } out.push(w.slice(0, max)); w = w.slice(max); }
+        if ((line + ' ' + w).trim().length > max) { out.push(line); line = w; } else line = (line + ' ' + w).trim();
+      });
+      out.push(line);
+    });
+    return out;
+  }
+  // ---- Relatório em PDF (feito à mão, sem biblioteca): capa com resumo, cartões por correção, rodapé com página ----
+  // O texto de cada cartão sai em ordem (timecode, autor, status, data, texto, respostas), então dá pra ler por
+  // programa. Além disso o correcoes.json vai ANEXADO dentro do PDF (objeto EmbeddedFile), com os mesmos dados.
+  const INK = [28, 28, 34], MUTED = [112, 112, 124], LINEC = [226, 228, 234], PANEL = [245, 247, 251];
+  const ACCENT = [91, 140, 255], OPENC = [200, 110, 10], OPENBG = [255, 243, 224], DONEC = [22, 128, 80], DONEBG = [228, 245, 236];
+  const pdfRgb = (c) => c.map((v) => (v / 255).toFixed(3)).join(' ');
+  const pdfEsc = (s) => String(s).replace(/([\\()])/g, '\\$1');
+  const pdfW = (s, size, f) => String(s).length * size * (f === 'F3' ? 0.6 : f === 'F2' ? 0.56 : 0.52); // largura aproximada
+  const pdfCols = (width, size) => Math.floor(width / (size * 0.52));
+  function pdfPage() {
+    const ops = [];
+    return {
+      ops,
+      text(x, y, s, o) {
+        ops.push(`BT /${o.f || 'F1'} ${o.size} Tf ${pdfRgb(o.color || INK)} rg ${o.spacing || 0} Tc 1 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)} Tm (${pdfEsc(pdfWin(s))}) Tj ET`);
+      },
+      rect(x, y, w, h, c) { ops.push(`${pdfRgb(c)} rg ${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`); },
+    };
+  }
+
+  function buildReport(m) {
+    const W = 595, H = 842, M = 42, CW = W - 2 * M, BOTTOM = 58;
+    const pages = []; let pg = null, y = 0;
+    const newPage = () => {
+      pg = pdfPage(); pages.push(pg);
+      if (pages.length === 1) { pg.rect(0, H - 8, W, 8, ACCENT); y = H - 8; }
+      else {
+        pg.rect(0, H - 4, W, 4, ACCENT);
+        pg.text(M, H - 26, m.title + ' · relatório de correções', { f: 'F2', size: 8, color: MUTED });
+        y = H - 44;
+      }
+    };
+    const need = (h) => { if (!pg || y - h < BOTTOM) newPage(); };
+
+    // capa
+    newPage();
+    pg.text(M, y - 32, 'REVISÕES · ' + BRAND_NAME.toUpperCase(), { f: 'F2', size: 8, color: ACCENT, spacing: 1.2 });
+    let ty = y - 62;
+    pdfWrap(pdfWin(m.title), pdfCols(CW, 22)).slice(0, 3).forEach((ln) => { pg.text(M, ty, ln, { f: 'F2', size: 22 }); ty -= 27; });
+    pg.text(M, ty - 2, 'Relatório de correções · ' + m.scope, { size: 11, color: MUTED }); ty -= 18;
+    pg.text(M, ty - 2, `Exportado em ${m.exportedAt} · ${m.fps} fps${m.fpsDetected ? '' : ' (padrão)'} · código ${m.code}`, { size: 8.5, color: MUTED }); ty -= 13;
+    pg.text(M, ty - 2, 'Os dados deste relatório também estão anexados neste PDF (correcoes.json, formato revisoes.correcoes/1).', { size: 8, color: MUTED });
+    y = ty - 20;
+    const bw = (CW - 20) / 3;
+    [['Correções', m.stats.total, INK], ['Em aberto', m.stats.open, OPENC], ['Resolvidas', m.stats.resolved, DONEC]].forEach((b, i) => {
+      const x = M + i * (bw + 10);
+      pg.rect(x, y - 48, bw, 48, PANEL); pg.rect(x, y - 48, 3, 48, b[2]);
+      pg.text(x + 14, y - 28, String(b[1]), { f: 'F2', size: 20, color: b[2] });
+      pg.text(x + 14, y - 42, b[0], { size: 8.5, color: MUTED });
+    });
+    y -= 48 + 24;
+
+    const BX = M + 106, BW = CW - 106;
+    function card(it) {
+      const body = pdfWrap(pdfWin(it.text), pdfCols(BW, 10.5));
+      const reps = it.replies.map((r) => pdfWrap(pdfWin('> ' + r.author + (r.editor ? ' (editor)' : '') + ': ' + r.text), pdfCols(BW - 14, 9.5)));
+      const h = Math.max(54, 40 + body.length * 14 + reps.reduce((s, l) => s + l.length * 12.5 + 4, 0) + 14);
+      need(h);
+      const col = it.resolved ? DONEC : OPENC, bg = it.resolved ? DONEBG : OPENBG;
+      pg.rect(M, y - 40, 96, 40, bg); pg.rect(M, y - 40, 3, 40, col);
+      pg.text(M + 12, y - 18, it.tc, { f: 'F3', size: 11 });
+      pg.text(M + 12, y - 32, '#' + it.n, { f: 'F2', size: 8, color: col });
+      pg.text(BX, y - 11, it.author + (it.editor ? ' (editor)' : ''), { f: 'F2', size: 10.5 });
+      const st = it.resolved ? 'resolvido' : 'em aberto';
+      pg.text(M + CW - pdfW(st, 8.5, 'F2'), y - 11, st, { f: 'F2', size: 8.5, color: col });
+      pg.text(BX, y - 24, it.date, { size: 8, color: MUTED });
+      let ly = y - 40;
+      body.forEach((ln) => { pg.text(BX, ly, ln, { size: 10.5 }); ly -= 14; });
+      reps.forEach((lines) => {
+        pg.rect(BX + 2, ly - 2 - (lines.length - 1) * 12.5 - 3, 1.5, (lines.length - 1) * 12.5 + 11, LINEC);
+        lines.forEach((ln) => { pg.text(BX + 12, ly - 2, ln, { size: 9.5, color: [80, 80, 92] }); ly -= 12.5; });
+        ly -= 4;
+      });
+      y -= h;
+      pg.rect(M, y + 6, CW, 0.6, LINEC);
+      y -= 10;
+    }
+
+    m.versions.forEach((ver) => {
+      need(34 + 64);
+      pg.rect(M, y - 22, CW, 22, PANEL); pg.rect(M, y - 22, 3, 22, ACCENT);
+      pg.text(M + 12, y - 15, ver.label, { f: 'F2', size: 11 });
+      const cnt = ver.items.length + (ver.items.length === 1 ? ' correção' : ' correções');
+      pg.text(M + CW - 10 - pdfW(cnt, 9), y - 15, cnt, { size: 9, color: MUTED });
+      y -= 34;
+      if (!ver.items.length) { pg.text(M, y - 4, 'Nenhuma correção nesta versão.', { size: 10, color: MUTED }); y -= 24; }
+      ver.items.forEach(card);
+      y -= 6;
+    });
+
+    pages.forEach((p, i) => {
+      p.rect(M, 40, CW, 0.6, LINEC);
+      p.text(M, 27, 'Revisões · ' + BRAND_NAME, { size: 8, color: MUTED });
+      const t = 'Página ' + (i + 1) + ' de ' + pages.length;
+      p.text(M + CW - pdfW(t, 8), 27, t, { size: 8, color: MUTED });
+    });
+
+    // JSON anexado: bytes UTF-8, um caractere por byte na string do arquivo
+    const u8 = new TextEncoder().encode(m.attachment);
+    let bin = '';
+    for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+
+    let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'; const off = [];
+    const add = (n, body) => { off[n] = out.length; out += n + ' 0 obj\n' + body + '\nendobj\n'; };
+    const kids = pages.map((_, i) => (9 + 2 * i) + ' 0 R').join(' ');
+    const dt = new Date(), z = (n) => String(n).padStart(2, '0');
+    add(1, '<< /Type /Catalog /Pages 2 0 R /Lang (pt-BR) /Names << /EmbeddedFiles << /Names [(correcoes.json) 6 0 R] >> >> /AF [6 0 R] >>');
+    add(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+    add(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    add(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    add(5, '<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
+    add(6, '<< /Type /Filespec /F (correcoes.json) /UF (correcoes.json) /Desc (Correcoes em JSON, formato revisoes.correcoes/1) /AFRelationship /Data /EF << /F 7 0 R /UF 7 0 R >> >>');
+    add(7, `<< /Type /EmbeddedFile /Subtype /application#2Fjson /Params << /Size ${bin.length} >> /Length ${bin.length} >>\nstream\n${bin}\nendstream`);
+    add(8, `<< /Title (${pdfEsc(pdfWin(m.title + ' - correcoes'))}) /Author (${pdfEsc(pdfWin(BRAND_NAME))}) /Creator (Revisoes) /Producer (Revisoes) /CreationDate (D:${dt.getFullYear()}${z(dt.getMonth() + 1)}${z(dt.getDate())}${z(dt.getHours())}${z(dt.getMinutes())}${z(dt.getSeconds())}) >>`);
+    pages.forEach((p, i) => {
+      const stream = p.ops.join('\n');
+      add(9 + 2 * i, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${10 + 2 * i} 0 R >>`);
+      add(10 + 2 * i, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    });
+    const n = 9 + 2 * pages.length;
+    const xref = out.length;
+    out += `xref\n0 ${n}\n0000000000 65535 f \n`;
+    for (let i = 1; i < n; i++) out += String(off[i]).padStart(10, '0') + ' 00000 n \n';
+    out += `trailer\n<< /Size ${n} /Root 1 0 R /Info 8 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    const bytes = new Uint8Array(out.length);
+    for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+    return new Blob([bytes], { type: 'application/pdf' });
+  }
+
+  $('expPdf').onclick = () => {
+    if (!state.data || !cur()) return;
+    const j = buildCorrecoes(), n = contarCorrecoes(j);
+    if (!n) { toast('Nenhum comentário pra exportar.'); return; }
+    const d = state.data;
+    const abertas = j.versoes.reduce((s, v) => s + v.correcoes.filter((c) => !c.resolvido).length, 0);
+    const now = new Date();
+    const model = {
+      title: d.title, code: CODE, fps: j.fps, fpsDetected: j.fpsDetectado,
+      scope: ($('expScope').value === 'all' ? 'todas as versões' : 'V' + cur().n + (cur().n === d.versions.length ? ' (versão atual)' : '')) + ($('expResolved').checked ? '' : ' · só em aberto'),
+      exportedAt: now.toLocaleDateString('pt-BR') + ' às ' + now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      stats: { total: n, open: abertas, resolved: n - abertas },
+      attachment: JSON.stringify(j, null, 2),
+      versions: j.versoes.map((v) => ({
+        label: 'V' + v.numero + (v.atual ? ' · versão atual' : '') + (v.enviadaEm ? ' · enviada em ' + dateBR(v.enviadaEm) : ''),
+        items: v.correcoes.map((c, i) => ({
+          n: i + 1, tc: c.timecode, author: c.autor, editor: c.editor, resolved: c.resolvido,
+          date: dateTimeBR(c.criadoEm), text: c.texto,
+          replies: c.respostas.map((r) => ({ author: r.autor, editor: r.editor, text: r.texto })),
+        })),
+      })),
+    };
+    saveBlob(buildReport(model), fileBase() + '.pdf');
+    toast('PDF baixado ✓');
+  };
+
+  // atalhos: espaço = play/pause, ← → = 5s, , . = frame a frame
+  document.addEventListener('keydown', (e) => {
+    const modalAberto = !$('modal').hidden || !$('expModal').hidden || !$('loginModal').hidden || !$('gate').hidden;
+    if (e.key === 'Escape' && modalAberto && $('gate').hidden) { $('modal').hidden = true; $('expModal').hidden = true; $('loginModal').hidden = true; return; }
+    if (modalAberto) return; // com janela aberta, Espaço/Enter/setas são da janela, não do player
+    const a = document.activeElement;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return;
+    // Espaço num botão/link fora dos controles do player aciona o botão (acessibilidade), não o play
+    if (e.code === 'Space' && ['BUTTON', 'A'].includes(a.tagName) && !a.closest('.controls')) return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'ArrowLeft') seek(video.currentTime - 5);
+    else if (e.key === 'ArrowRight') seek(video.currentTime + 5);
+    else if (e.key === ',') stepFrame(-1);
+    else if (e.key === '.') stepFrame(1);
+  });
+
+  $('versionSel').addEventListener('change', (e) => selectVersion(Number(e.target.value)));
+
+  // ---------- início + atualização a cada 30s (só com a aba visível) ----------
+  start(INITIAL);
+  __ready = true;
+
+  // ---------- tela de entrada: nome do revisor (a 1ª coisa que o cliente vê) ----------
+  function openGate() {
+    if (EDITOR_KEY || LOGIN_NEEDED || store.get('rv_name')) return;
+    $('gateTitle').textContent = (state.data && state.data.title) || INITIAL.title || '';
+    if (PANEL_URL) { $('gatePanel').href = PANEL_URL; $('gatePanel').hidden = false; }
+    $('gate').hidden = false;
+    setTimeout(() => { try { $('gateName').focus(); } catch (e) { /* sem foco */ } }, 60);
+  }
+  $('gateForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const n = $('gateName').value.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!n) { $('gateName').focus(); return; }
+    store.set('rv_name', n);
+    $('gate').hidden = true;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // Espaço volta a ser play/pause
+    renderComposer();
+  });
+  openGate();
+
+  // ---------- login do editor (só quando a senha está ativa e o link tem ?editor=1) ----------
+  function applyEditor() {
+    document.body.classList.add('ed');
+    $('copyAdj').hidden = false; $('exportBtn').hidden = false;
+    if (state.data) { renderComposer(); renderComments(); renderMarkers(); updateTime(); }
+  }
+  async function tryStoredSession() {
+    const saved = store.get('rv_ed');
+    if (!saved) return false;
+    try {
+      const d = await api('getReview', CODE, saved);
+      if (d && d.isEditor) { EDITOR_KEY = saved; applyEditor(); return true; }
+    } catch (e) { /* cai no login */ }
+    store.set('rv_ed', '');
+    return false;
+  }
+  function openLogin() {
+    $('loginErr').hidden = true; $('loginPass').value = ''; $('loginModal').hidden = false;
+  }
+  $('loginCancel').onclick = () => { $('loginModal').hidden = true; };
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pw = $('loginPass').value;
+    if (!pw) { $('loginPass').focus(); return; }
+    $('loginOk').disabled = true;
+    try {
+      const tok = await api('editorLogin', pw);
+      EDITOR_KEY = tok; store.set('rv_ed', tok);
+      $('loginPass').value = ''; $('loginModal').hidden = true;
+      applyEditor(); toast('Você entrou como editor ✓');
+    } catch (err) {
+      $('loginErr').textContent = errMsg(err); $('loginErr').hidden = false; $('loginPass').select();
+    } finally { $('loginOk').disabled = false; }
+  });
+  if (LOGIN_NEEDED && !EDITOR_KEY) tryStoredSession().then((ok) => { if (!ok) openLogin(); });
+
+  function pollTick() {
+    if (document.hidden || Date.now() < nextPoll) return;
+    if (document.activeElement === $('text') && $('text').value) return;
+    refresh();
+  }
+  setInterval(pollTick, 30000);
+  // voltou pra aba depois de um tempo: atualiza na hora
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (Date.now() - hiddenAt > 15000) refresh();
+  });
+</script>
+</body>
+</html>

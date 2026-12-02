@@ -1,0 +1,293 @@
+<!-- Gerado por tools/gerar-front.js a partir de src/Cliente.html. Não edite aqui. -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<script>/* Carregador da PÁGINA RÁPIDA (GitHub Pages). O gerador (tools/gerar-front.js) cola isto no <head> de
+ * index.html (revisão) e cliente.html (perfil), trocando __API__ pelo endereço /exec e __PAGINA__ por review/client.
+ *
+ * - Pede os dados ao Google já no 1º instante (antes de o resto da página terminar de chegar).
+ * - Imita o google.script.run: as mesmas chamadas da página viram POST pro /exec (doPost só aceita as da lista).
+ * - Cliente voltando: abre NA HORA com os dados da última visita e troca pelos atuais quando chegam
+ *   (window.__rvFresh, no Revisao.html; versão nova já entra na tela).
+ * Navegador antigo sem fetch/Proxy: manda pro link do próprio Google, que funciona em qualquer um.
+ */
+(function () {
+  'use strict';
+  var API = "https://script.google.com/macros/s/AKfycbw6PkpDeQHazpFIO9VyTQ78wQSbiXyz6_DbAKSbjCtuj93_Ukzb53QpRI2zZSG5zqtI/exec";
+  var PAGINA = "client";
+  var q = new URLSearchParams(location.search);
+  var chave = String(q.get(PAGINA === 'review' ? 'r' : 'c') || '').replace(/[^A-Za-z0-9]/g, '');
+  var extra = '';
+  if (PAGINA === 'review') {
+    if (q.get('k')) extra += '&k=' + encodeURIComponent(q.get('k'));
+    if (q.get('editor')) extra += '&editor=1';
+  }
+  if (!window.fetch || !window.Proxy || !window.Promise) {
+    location.replace(API + '?' + (PAGINA === 'review' ? 'r=' : 'c=') + chave + extra);
+    return;
+  }
+
+  // ---------- google.script.run de mentira ----------
+  function chamar(fn, args) {
+    // text/plain: pedido "simples", sem a consulta prévia de CORS que o Apps Script não responde
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (!j || !j.ok) throw new Error((j && j.erro) || 'Falha no servidor.'); return j.r; });
+  }
+  function runner(ok, falha) {
+    return new Proxy({}, {
+      get: function (_, nome) {
+        if (nome === 'withSuccessHandler') return function (f) { return runner(f, falha); };
+        if (nome === 'withFailureHandler') return function (f) { return runner(ok, f); };
+        if (nome === 'withUserObject') return function () { return runner(ok, falha); };
+        return function () {
+          chamar(String(nome), Array.prototype.slice.call(arguments)).then(
+            function (r) { if (ok) ok(r); },
+            function (e) { if (falha) falha(e); });
+        };
+      },
+    });
+  }
+  window.google = { script: { run: runner(null, null) } };
+
+  // ---------- dados ----------
+  var CK = 'rv_boot:' + PAGINA + ':' + chave + extra;
+  function ler() { try { var c = JSON.parse(localStorage.getItem(CK) || 'null'); return c && c.b && Date.now() - c.t < 60 * 864e5 ? c.b : null; } catch (e) { return null; } }
+  function guardar(b) {
+    try {
+      var s = JSON.stringify({ t: Date.now(), b: b });
+      if (s.length > 1500000) return; // job gigante: não vale ocupar o armazenamento do cliente
+      localStorage.setItem(CK, s);
+      // guarda só as 12 visitas mais recentes
+      var ks = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('rv_boot:') === 0) ks.push(k); }
+      if (ks.length > 12) {
+        ks.map(function (k) { var t = 0; try { t = JSON.parse(localStorage.getItem(k)).t || 0; } catch (e) { /* lixo */ } return [t, k]; })
+          .sort(function (a, b) { return a[0] - b[0]; }).slice(0, ks.length - 12)
+          .forEach(function (x) { localStorage.removeItem(x[1]); });
+      }
+    } catch (e) { /* sem armazenamento: só não abre instantâneo da próxima vez */ }
+  }
+  var pedido = chave
+    ? fetch(API + '?api=' + PAGINA + '&' + (PAGINA === 'review' ? 'r=' : 'c=') + chave + extra).then(function (r) { return r.json(); })
+    : Promise.resolve({ ok: false, erro: 'Link inválido.' });
+  var anterior = PAGINA === 'review' ? ler() : null;
+
+  // ---------- montar ----------
+  var dom = new Promise(function (ok) {
+    if (document.readyState !== 'loading') ok(); else document.addEventListener('DOMContentLoaded', ok);
+  });
+  var iniciado = false;
+  function preencher(b) {
+    if (PAGINA === 'review' && b.title) document.title = b.title; // o perfil monta o título sozinho
+    var els = document.querySelectorAll('[data-boot]');
+    for (var i = 0; i < els.length; i++) { var v = b[els[i].getAttribute('data-boot')]; if (v) els[i].textContent = v; }
+  }
+  function iniciar(b) {
+    iniciado = true;
+    window.__BOOT = b;
+    preencher(b);
+    var s = document.createElement('script');
+    s.textContent = document.getElementById('app').textContent;
+    document.body.appendChild(s); // roda como script normal (funções globais, igual no Google)
+  }
+  function aviso(msg) {
+    document.body.innerHTML = '<div class="rv-aviso"></div>';
+    document.body.firstChild.textContent = msg;
+    document.body.firstChild.style.cssText = 'font-family:system-ui,sans-serif;background:#0d0d0f;color:#ececf0;min-height:100vh;display:flex;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center';
+    document.body.style.margin = '0';
+  }
+
+  if (anterior) dom.then(function () { if (!iniciado) iniciar(anterior); });
+  pedido.then(function (b) {
+    if (!b || !b.ok) {
+      try { localStorage.removeItem(CK); } catch (e) { /* nada */ }
+      return dom.then(function () { aviso((b && b.erro) || 'Link não encontrado.'); });
+    }
+    if (PAGINA === 'review') guardar(b);
+    return dom.then(function () {
+      if (!iniciado) iniciar(b);
+      else { preencher(b); if (window.__rvFresh) window.__rvFresh(b.initial); }
+    });
+  }).catch(function () {
+    dom.then(function () {
+      if (!iniciado) aviso('Não deu pra abrir agora. Confira a internet e atualize a página.');
+    });
+  });
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b8cff'/%3E%3Cpath d='M12 9.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L13.5 8.64A1 1 0 0 0 12 9.5z' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0d0d0f; --panel:#141417; --panel2:#1b1b1f; --line:#27272d;
+    --text:#ececf0; --muted:#9a9aa8; --accent:#5b8cff; --accent-bg:#3b6ae6; --ok:#3ecf8e; --warn:#f5b84b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);
+    font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  [hidden]{display:none !important}
+  .wrap{max-width:1200px;margin:0 auto;padding:20px 16px 40px}
+  @media (min-width:900px){.wrap{padding:32px 32px 56px}h1{font-size:30px}}
+  .top{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+  .brand{font-weight:700}
+  .top span.muted{color:var(--muted)}
+  h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 22px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:14px}
+  .tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 22px}
+  .tools .busca{margin:0;flex:1 1 240px}
+  .vista{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel2)}
+  .vista button{border:0;background:none;color:var(--muted);font:inherit;font-size:14px;min-height:44px;padding:0 16px;cursor:pointer}
+  .vista button[aria-pressed="true"]{background:var(--accent-bg);color:#fff;font-weight:600}
+  .vista button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  /* vista em lista: sem miniatura, uma linha por vídeo */
+  .lista{display:flex;flex-direction:column;gap:8px}
+  .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:16px;row-gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .row h3{font-size:16px;line-height:1.3;margin:0}
+  .row .pill{align-self:center}
+  .row .racts{display:flex;gap:8px}
+  .row .racts .btn{flex:none;min-width:150px}
+  .row .vers{grid-column:1/-1;margin-top:0}
+  @media (max-width:700px){.row{grid-template-columns:1fr}.row .pill{justify-self:start}.row .racts .btn{flex:1;min-width:0}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+  .thumb{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
+  .thumb.ph{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
+  .body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
+  .body h3{font-size:16px;line-height:1.3;margin:0}
+  .ano{margin:0 0 26px}
+  .ano h2{font-size:18px;margin:0 0 12px;display:flex;align-items:baseline;gap:6px}
+  .ano h2 span{color:var(--muted);font-size:14px;font-weight:400}
+  .busca{width:100%;max-width:420px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:16px;min-height:44px;color:var(--text);outline:none}
+  .busca:focus{border-color:var(--accent)}
+  .vers{margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
+  .vers summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:36px;display:flex;align-items:center}
+  .vers ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+  .vers li{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:36px}
+  .vers li a{color:var(--text);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+  .vers li span{color:var(--muted);font-size:13px}
+  .meta{color:var(--muted);font-size:13px}
+  .pill{align-self:flex-start;font-size:13px;border-radius:999px;padding:3px 10px;border:1px solid var(--line);background:var(--panel2);color:var(--muted)}
+  .pill.ok{color:var(--ok);border-color:rgba(62,207,142,.4);background:rgba(62,207,142,.08)}
+  .pill.wait{color:var(--warn);border-color:rgba(245,184,75,.4);background:rgba(245,184,75,.08)}
+  .acts{display:flex;gap:8px;margin-top:auto;padding-top:6px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);text-decoration:none;font-weight:600;font-size:14px;flex:1}
+  .btn.primary{background:var(--accent-bg);border-color:var(--accent-bg);color:#fff}
+  .btn:focus-visible,.painel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .empty{color:var(--muted);padding:40px 0;text-align:center}
+  .foot{margin-top:34px;text-align:center}
+  .painel{color:var(--accent);font-size:14px;text-decoration:none;padding:12px 8px;display:inline-block}
+  .painel:hover{text-decoration:underline}
+</style>
+<title>Thales Medeiros</title>
+</head>
+<body>
+  <main class="wrap">
+    <div class="top"><span class="brand"><span data-boot="brand">Thales Medeiros</span></span><span class="muted">· Seus vídeos</span></div>
+    <h1 id="name"></h1>
+    <p class="sub" id="sub"></p>
+    <div class="tools" id="tools" hidden>
+      <input class="busca" id="busca" type="search" placeholder="Buscar vídeo…" aria-label="Buscar vídeo" autocomplete="off" hidden>
+      <div class="vista" id="vista" role="group" aria-label="Como mostrar os vídeos">
+        <button type="button" data-v="cards" aria-pressed="true">Com prévia</button>
+        <button type="button" data-v="lista" aria-pressed="false">Só lista</button>
+      </div>
+    </div>
+    <div id="grid"></div>
+    <div class="foot"><a class="painel" id="painel" href="#" target="_blank" rel="noopener" hidden>Painel do editor</a></div>
+  </main>
+
+<script type="text/plain" id="app">
+  const DATA = __BOOT.initial;
+  const PANEL_URL = __BOOT.panelUrl;
+  const $ = (id) => document.getElementById(id);
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function dataBR(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+  const tam = (b) => (b > 1048576 ? Math.round(b / 1048576) + ' MB' : '');
+  // só links https viram href (o servidor já manda links nossos, mas não custa conferir)
+  const seguro = (u) => (String(u).slice(0, 8) === 'https://' ? String(u) : '#');
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  let vista = 'cards';
+  try { vista = localStorage.getItem('rv_vista') === 'lista' ? 'lista' : 'cards'; } catch (e) { /* sem armazenamento */ }
+  // aprovado: o botão só reabre; falta aprovar: o botão já diz o que fazer
+  const rotulo = (j) => (j.approved ? 'Abrir revisão' : 'Revisar e aprovar');
+  const pillDe = (j) => (j.approved ? '<span class="pill ok">✓ Aprovado</span>' : '<span class="pill wait">Aguardando sua revisão</span>');
+  function versoesDe(j) {
+    return j.all && j.all.length > 1
+      ? `<details class="vers"><summary>Todas as versões (${j.all.length})</summary><ul>${j.all.map((v) =>
+        `<li><a href="${esc(seguro(v.dl))}" target="_blank" rel="noopener">Baixar V${esc(v.n)}</a><span>${esc(dataBR(v.date))}${tam(v.size) ? ' · ' + esc(tam(v.size)) : ''}</span></li>`).join('')}</ul></details>`
+      : '';
+  }
+  function botoes(j) {
+    return `${j.download && j.dl ? `<a class="btn" href="${esc(seguro(j.dl))}" target="_blank" rel="noopener">Baixar</a>` : ''}<a class="btn primary" href="${esc(seguro(j.link))}">${rotulo(j)}</a>`;
+  }
+  function linha(j) {
+    return `<article class="row">
+      <div><h3>${esc(j.title)}</h3><div class="meta">V${esc(j.versions)} · enviada em ${esc(dataBR(j.date))}</div></div>
+      ${pillDe(j)}
+      <div class="racts">${botoes(j)}</div>
+      ${versoesDe(j)}
+    </article>`;
+  }
+  function card(j) {
+    const pill = pillDe(j);
+    const img = j.thumb
+      ? `<img class="thumb" src="${esc(seguro(j.thumb))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;thumb ph&quot;>Sem miniatura</div>'">`
+      : '<div class="thumb ph">Sem miniatura</div>';
+    const versoes = versoesDe(j);
+    return `<article class="card">${img}
+      <div class="body">
+        <h3>${esc(j.title)}</h3>
+        <div class="meta">V${esc(j.versions)} · enviada em ${esc(dataBR(j.date))}</div>
+        ${pill}
+        <div class="acts">${botoes(j)}</div>
+        ${versoes}
+      </div></article>`;
+  }
+
+  // agrupa por ano (mais novo primeiro); vídeo sem ano vai pra "Outros"
+  function render() {
+    const q = norm($('busca').value.trim());
+    const lista = DATA.jobs.filter((j) => !q || norm(j.title).includes(q));
+    const grupos = {};
+    lista.forEach((j) => { (grupos[j.year || 'Outros'] = grupos[j.year || 'Outros'] || []).push(j); });
+    const anos = Object.keys(grupos).sort((a, b) => (a === 'Outros' ? 1 : b === 'Outros' ? -1 : b.localeCompare(a)));
+    $('sub').textContent = DATA.jobs.length
+      ? (q ? `${lista.length} de ${DATA.jobs.length} vídeos.` : `${DATA.jobs.length} vídeo${DATA.jobs.length > 1 ? 's' : ''}. Toque num deles para assistir e deixar seus comentários.`)
+      : '';
+    $('grid').innerHTML = !DATA.jobs.length ? '<div class="empty">Nenhum vídeo por aqui ainda.</div>'
+      : !lista.length ? '<div class="empty">Nenhum vídeo com esse nome.</div>'
+      : anos.map((a) => `<section class="ano" aria-label="${esc(a)}"><h2>${esc(a)} <span>· ${grupos[a].length} vídeo${grupos[a].length > 1 ? 's' : ''}</span></h2><div class="${vista === 'lista' ? 'lista' : 'grid'}">${grupos[a].map(vista === 'lista' ? linha : card).join('')}</div></section>`).join('');
+    document.querySelectorAll('#vista button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === vista)));
+  }
+
+  $('name').textContent = DATA.name;
+  document.title = DATA.name + ' · ' + document.title;
+  $('tools').hidden = !DATA.jobs.length;
+  $('busca').hidden = DATA.jobs.length < 7;
+  $('busca').addEventListener('input', render);
+  $('vista').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    vista = b.dataset.v;
+    try { localStorage.setItem('rv_vista', vista); } catch (err) { /* sem armazenamento */ }
+    render();
+  });
+  render();
+  if (PANEL_URL) { $('painel').href = PANEL_URL; $('painel').hidden = false; }
+</script>
+</body>
+</html>
