@@ -12,7 +12,7 @@
  * - Pede os dados ao Google já no 1º instante (antes de o resto da página terminar de chegar).
  * - Imita o google.script.run: as mesmas chamadas da página viram POST pro /exec (doPost só aceita as da lista).
  * - Cliente voltando: abre NA HORA com os dados da última visita e troca pelos atuais quando chegam
- *   (window.__rvFresh, no Revisao.html; versão nova já entra na tela).
+ *   (window.__rvFresh, no Revisao.html e no Cliente.html; versão nova já entra na tela).
  * Navegador antigo sem fetch/Proxy: manda pro link do próprio Google, que funciona em qualquer um.
  */
 (function () {
@@ -75,7 +75,7 @@
   var pedido = chave
     ? fetch(API + '?api=' + PAGINA + '&' + (PAGINA === 'review' ? 'r=' : 'c=') + chave + extra).then(function (r) { return r.json(); })
     : Promise.resolve({ ok: false, erro: 'Link inválido.' });
-  var anterior = PAGINA === 'review' ? ler() : null;
+  var anterior = ler(); // revisão E perfil do cliente: quem volta vê a página na hora
 
   // ---------- montar ----------
   var dom = new Promise(function (ok) {
@@ -108,7 +108,7 @@
       try { localStorage.removeItem(CK); } catch (e) { /* nada */ }
       return dom.then(function () { aviso((b && b.erro) || 'Link não encontrado.'); });
     }
-    if (PAGINA === 'review') guardar(b);
+    guardar(b);
     return dom.then(function () {
       if (!iniciado) iniciar(b);
       else { preencher(b); if (window.__rvFresh) window.__rvFresh(b.initial); }
@@ -124,6 +124,8 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0d0d0f">
 <meta name="color-scheme" content="dark">
+<!-- miniaturas dos vídeos -->
+<link rel="dns-prefetch" href="https://lh3.googleusercontent.com">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b8cff'/%3E%3Cpath d='M12 9.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L13.5 8.64A1 1 0 0 0 12 9.5z' fill='white'/%3E%3C/svg%3E">
 <style>
   :root{
@@ -205,15 +207,18 @@
   </main>
 
 <script type="text/plain" id="app">
-  const DATA = __BOOT.initial;
+  let DATA = __BOOT.initial;
   const PANEL_URL = __BOOT.panelUrl;
+  const TITULO = document.title; // marca; o nome do cliente entra na frente
   const $ = (id) => document.getElementById(id);
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
+  // criado uma vez: toLocaleDateString cria um formatador novo a cada data (arquivo com centenas de vídeos)
+  const FMT_DATA = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   function dataBR(iso) {
     const d = new Date(iso);
-    return isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return isNaN(d) ? '' : FMT_DATA.format(d);
   }
   const tam = (b) => (b > 1048576 ? Math.round(b / 1048576) + ' MB' : '');
   // só links https viram href (o servidor já manda links nossos, mas não custa conferir)
@@ -274,11 +279,24 @@
     document.querySelectorAll('#vista button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === vista)));
   }
 
-  $('name').textContent = DATA.name;
-  document.title = DATA.name + ' · ' + document.title;
-  $('tools').hidden = !DATA.jobs.length;
-  $('busca').hidden = DATA.jobs.length < 7;
-  $('busca').addEventListener('input', render);
+  function montar() {
+    $('name').textContent = DATA.name;
+    document.title = DATA.name + ' · ' + TITULO;
+    $('tools').hidden = !DATA.jobs.length;
+    $('busca').hidden = DATA.jobs.length < 7;
+    render();
+  }
+  // página rápida: abriu com os dados da última visita (na hora) e os atuais chegaram depois
+  window.__rvFresh = function (d) {
+    if (!d || !d.jobs || JSON.stringify(d) === JSON.stringify(DATA)) return;
+    DATA = d;
+    montar();
+  };
+  let buscaT = 0; // arquivo grande: redesenha quando a pessoa dá uma pausa na digitação, não a cada letra
+  $('busca').addEventListener('input', () => {
+    clearTimeout(buscaT);
+    if (DATA.jobs.length > 60) buscaT = setTimeout(render, 120); else render();
+  });
   $('vista').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-v]');
     if (!b) return;
@@ -286,7 +304,7 @@
     try { localStorage.setItem('rv_vista', vista); } catch (err) { /* sem armazenamento */ }
     render();
   });
-  render();
+  montar();
   if (PANEL_URL) { $('painel').href = PANEL_URL; $('painel').hidden = false; }
 </script>
 </body>

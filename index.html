@@ -14,7 +14,7 @@
  * - Pede os dados ao Google já no 1º instante (antes de o resto da página terminar de chegar).
  * - Imita o google.script.run: as mesmas chamadas da página viram POST pro /exec (doPost só aceita as da lista).
  * - Cliente voltando: abre NA HORA com os dados da última visita e troca pelos atuais quando chegam
- *   (window.__rvFresh, no Revisao.html; versão nova já entra na tela).
+ *   (window.__rvFresh, no Revisao.html e no Cliente.html; versão nova já entra na tela).
  * Navegador antigo sem fetch/Proxy: manda pro link do próprio Google, que funciona em qualquer um.
  */
 (function () {
@@ -77,7 +77,7 @@
   var pedido = chave
     ? fetch(API + '?api=' + PAGINA + '&' + (PAGINA === 'review' ? 'r=' : 'c=') + chave + extra).then(function (r) { return r.json(); })
     : Promise.resolve({ ok: false, erro: 'Link inválido.' });
-  var anterior = PAGINA === 'review' ? ler() : null;
+  var anterior = ler(); // revisão E perfil do cliente: quem volta vê a página na hora
 
   // ---------- montar ----------
   var dom = new Promise(function (ok) {
@@ -110,7 +110,7 @@
       try { localStorage.removeItem(CK); } catch (e) { /* nada */ }
       return dom.then(function () { aviso((b && b.erro) || 'Link não encontrado.'); });
     }
-    if (PAGINA === 'review') guardar(b);
+    guardar(b);
     return dom.then(function () {
       if (!iniciado) iniciar(b);
       else { preencher(b); if (window.__rvFresh) window.__rvFresh(b.initial); }
@@ -129,6 +129,8 @@
 <!-- vídeo vem destes dois endereços: abrir a conexão já no começo adianta o primeiro quadro -->
 <link rel="preconnect" href="https://www.googleapis.com">
 <link rel="preconnect" href="https://drive.usercontent.google.com">
+<!-- miniatura (capa do vídeo enquanto ele carrega) -->
+<link rel="dns-prefetch" href="https://lh3.googleusercontent.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
@@ -501,7 +503,8 @@
     }
     return k;
   }
-  const canDelete = (c) => !c.pending && (!!EDITOR_KEY || mineSet().has(c.id));
+  // mine: a lista já lida (renderComments lê o localStorage UMA vez por desenho, não uma por comentário)
+  const canDelete = (c, mine) => !c.pending && (!!EDITOR_KEY || (mine || mineSet()).has(c.id));
 
   function api(fn, ...args) {
     return new Promise((resolve, reject) => {
@@ -527,17 +530,20 @@
     const f = Math.min(Math.round(r) - 1, Math.floor(((s || 0) % 1) * r + 1e-6));
     return `${fmt(s)}:${String(Math.max(0, f)).padStart(2, '0')}`;
   }
+  // formatadores de data criados uma vez: toLocaleDateString cria um novo a cada chamada (lento em job com centenas de comentários)
+  const FMT_DM = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' });
+  const FMT_DMA = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   function rel(iso) {
     const d = new Date(iso); const diff = (Date.now() - d) / 1000;
     if (!iso || isNaN(d)) return '';
     if (diff < 60) return 'agora';
     if (diff < 3600) return `há ${Math.floor(diff / 60)} min`;
     if (diff < 86400) return `há ${Math.floor(diff / 3600)} h`;
-    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    return FMT_DM.format(d);
   }
   function dateBR(iso) {
     const d = new Date(iso);
-    return isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return isNaN(d) ? '' : FMT_DMA.format(d);
   }
   let toastTimer;
   function toast(msg, btnLabel, onBtn) {
@@ -700,7 +706,7 @@
     const pill = $('statusPill');
     pill.hidden = false;
     pill.className = 'pill' + (ap ? ' ok' : '');
-    pill.textContent = ap ? `✓ Aprovado por ${ap.author} · ${new Date(ap.at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}` : 'Em revisão';
+    pill.textContent = ap ? `✓ Aprovado por ${ap.author} · ${isNaN(new Date(ap.at)) ? '' : FMT_DM.format(new Date(ap.at))}` : 'Em revisão';
     pill.title = pill.textContent;
     $('approveBtn').hidden = !isLatest() || !!ap;
     const dl = $('downloadBtn');
@@ -723,8 +729,12 @@
       return;
     }
     const ro = !isLatest();
+    // respostas agrupadas uma vez (antes: a lista toda era percorrida pra cada comentário) e os "meus" lidos uma vez
+    const filhos = Object.create(null);
+    all.forEach((r) => { if (r.parentId) (filhos[r.parentId] = filhos[r.parentId] || []).push(r); });
+    const mine = EDITOR_KEY ? null : mineSet();
     list.innerHTML = visible.map((c) => {
-      const replies = all.filter((r) => r.parentId === c.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const replies = (filhos[c.id] || []).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       return `<div class="c ${c.resolved ? 'resolved' : ''} ${c.pending ? 'pending' : ''}" data-id="${esc(c.id)}">
         ${head(c)}
         <button class="tc" data-t="${c.time}">${tc(c.time)}</button>
@@ -732,9 +742,9 @@
         ${ro || c.pending ? '' : `<div class="c-actions">
           <button data-act="reply" data-id="${esc(c.id)}">Responder</button>
           <button data-act="resolve" data-id="${esc(c.id)}">${c.resolved ? 'Reabrir' : '✓ Resolver'}</button>
-          ${canDelete(c) ? `<button data-act="del" data-id="${esc(c.id)}">Apagar</button>` : ''}
+          ${canDelete(c, mine) ? `<button data-act="del" data-id="${esc(c.id)}">Apagar</button>` : ''}
         </div>`}
-        ${replies.length ? `<div class="replies">${replies.map((r) => `<div class="reply ${r.pending ? 'pending' : ''}">${head(r)}<div class="c-text">${esc(r.text)}</div>${!ro && canDelete(r) ? `<div class="c-actions"><button data-act="del" data-id="${esc(r.id)}">Apagar</button></div>` : ''}</div>`).join('')}</div>` : ''}
+        ${replies.length ? `<div class="replies">${replies.map((r) => `<div class="reply ${r.pending ? 'pending' : ''}">${head(r)}<div class="c-text">${esc(r.text)}</div>${!ro && canDelete(r, mine) ? `<div class="c-actions"><button data-act="del" data-id="${esc(r.id)}">Apagar</button></div>` : ''}</div>`).join('')}</div>` : ''}
       </div>`;
     }).join('');
   }
@@ -1016,7 +1026,8 @@
       deltas.sort((a, b) => a - b);
       const raw = 1 / deltas[Math.floor(deltas.length / 2)];
       fps = RATES.reduce((a, b) => Math.abs(b - raw) < Math.abs(a - raw) ? b : a);
-      updateTime(); renderComments(); updateChip();
+      // o fps só muda o timecode do modo editor (mm:ss:ff); pro cliente não há o que redesenhar
+      updateTime(); if (EDITOR_KEY) renderComments(); updateChip();
     };
     video.requestVideoFrameCallback(cb);
   }
