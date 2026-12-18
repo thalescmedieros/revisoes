@@ -19,6 +19,22 @@
   'use strict';
   var API = "https://script.google.com/macros/s/AKfycbw6PkpDeQHazpFIO9VyTQ78wQSbiXyz6_DbAKSbjCtuj93_Ukzb53QpRI2zZSG5zqtI/exec";
   var PAGINA = "client";
+  // Dentro da moldura (iframe) de OUTRO site, um golpe pode deixar a página invisível por cima de um botão qualquer e
+  // fazer o cliente clicar em "Aprovar versão" sem saber (clickjacking). O GitHub Pages não deixa proibir isso por
+  // cabeçalho, então a própria página se recusa a montar e oferece abrir direto.
+  var emMoldura = true;
+  try { emMoldura = window.top !== window.self; } catch (e) { /* moldura de outro domínio: continua true */ }
+  if (emMoldura) {
+    var avisaMoldura = function () {
+      document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;background:var(--bg,#f6f7f9);color:var(--text,#16181d);min-height:100vh;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center">' +
+        '<p style="margin:0">Por segurança, esta página só abre direto no navegador.</p>' +
+        '<a id="rv-abrir" target="_blank" rel="noopener" style="color:var(--accent,#2b5fd9);font-size:16px">Abrir a página</a></div>';
+      document.getElementById('rv-abrir').href = location.href;
+      document.body.style.margin = '0';
+    };
+    if (document.readyState !== 'loading') avisaMoldura(); else document.addEventListener('DOMContentLoaded', avisaMoldura);
+    return;
+  }
   var q = new URLSearchParams(location.search);
   var chave = String(q.get(PAGINA === 'review' ? 'r' : 'c') || '').replace(/[^A-Za-z0-9]/g, '');
   var extra = '';
@@ -98,7 +114,7 @@
   function aviso(msg) {
     document.body.innerHTML = '<div class="rv-aviso"></div>';
     document.body.firstChild.textContent = msg;
-    document.body.firstChild.style.cssText = 'font-family:system-ui,sans-serif;background:#0d0d0f;color:#ececf0;min-height:100vh;display:flex;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center';
+    document.body.firstChild.style.cssText = 'font-family:system-ui,sans-serif;background:var(--bg,#f6f7f9);color:var(--text,#16181d);min-height:100vh;display:flex;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center';
     document.body.style.margin = '0';
   }
 
@@ -122,16 +138,26 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#0d0d0f">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#f6f7f9">
+<meta name="color-scheme" content="light dark">
+<!-- tema: claro por padrão; o mesmo botão/escolha da página do vídeo (rv_tema). Roda antes de pintar. -->
+<script id="rv-tema">try{if(localStorage.getItem('rv_tema')==='escuro')document.documentElement.dataset.tema='escuro'}catch(e){}</script>
 <!-- miniaturas dos vídeos -->
 <link rel="dns-prefetch" href="https://lh3.googleusercontent.com">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b8cff'/%3E%3Cpath d='M12 9.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L13.5 8.64A1 1 0 0 0 12 9.5z' fill='white'/%3E%3C/svg%3E">
 <style>
   :root{
-    --bg:#0d0d0f; --panel:#141417; --panel2:#1b1b1f; --line:#27272d;
-    --text:#ececf0; --muted:#9a9aa8; --accent:#5b8cff; --accent-bg:#3b6ae6; --ok:#3ecf8e; --warn:#f5b84b;
+    --bg:#f6f7f9; --panel:#ffffff; --panel2:#f0f2f5; --line:#e1e4ea;
+    --text:#16181d; --muted:#5d6370; --accent:#2b5fd9; --accent-bg:#3b6ae6; --ok:#0f7a4d; --warn:#9a5b00;
+    --sombra:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
   }
+  :root[data-tema="escuro"]{
+    --bg:#0d0d0f; --panel:#141417; --panel2:#1b1b1f; --line:#27272d;
+    --text:#ececf0; --muted:#9a9aa8; --accent:#5b8cff; --accent-bg:#3b6ae6; --ok:#3ecf8e; --warn:#f5b84b; --sombra:none;
+  }
+  .temabtn{margin-left:auto;width:44px;height:44px;flex:none;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
+  .temabtn svg{width:18px;height:18px}
+  .temabtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   *{box-sizing:border-box}
   html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);
     font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -152,14 +178,14 @@
   .vista button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   /* vista em lista: sem miniatura, uma linha por vídeo */
   .lista{display:flex;flex-direction:column;gap:8px}
-  .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:16px;row-gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:16px;row-gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);box-shadow:var(--sombra);border-radius:12px;padding:12px 14px}
   .row h3{font-size:16px;line-height:1.3;margin:0}
   .row .pill{align-self:center}
   .row .racts{display:flex;gap:8px}
   .row .racts .btn{flex:none;min-width:150px}
   .row .vers{grid-column:1/-1;margin-top:0}
   @media (max-width:700px){.row{grid-template-columns:1fr}.row .pill{justify-self:start}.row .racts .btn{flex:1;min-width:0}}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+  .card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--sombra);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
   .thumb{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
   .thumb.ph{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
   .body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
@@ -182,17 +208,14 @@
   .acts{display:flex;gap:8px;margin-top:auto;padding-top:6px}
   .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);text-decoration:none;font-weight:600;font-size:14px;flex:1}
   .btn.primary{background:var(--accent-bg);border-color:var(--accent-bg);color:#fff}
-  .btn:focus-visible,.painel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .empty{color:var(--muted);padding:40px 0;text-align:center}
-  .foot{margin-top:34px;text-align:center}
-  .painel{color:var(--accent);font-size:14px;text-decoration:none;padding:12px 8px;display:inline-block}
-  .painel:hover{text-decoration:underline}
 </style>
 <title>Thales Medeiros</title>
 </head>
 <body>
   <main class="wrap">
-    <div class="top"><span class="brand"><span data-boot="brand">Thales Medeiros</span></span><span class="muted">· Seus vídeos</span></div>
+    <div class="top"><span class="brand"><span data-boot="brand">Thales Medeiros</span></span><span class="muted">· Seus vídeos</span><button id="temaBtn" class="temabtn" type="button" aria-label="Usar tema escuro" title="Tema claro / escuro"></button></div>
     <h1 id="name"></h1>
     <p class="sub" id="sub"></p>
     <div class="tools" id="tools" hidden>
@@ -203,14 +226,29 @@
       </div>
     </div>
     <div id="grid"></div>
-    <div class="foot"><a class="painel" id="painel" href="#" target="_blank" rel="noopener" hidden>Painel do editor</a></div>
   </main>
 
 <script type="text/plain" id="app">
   let DATA = __BOOT.initial;
-  const PANEL_URL = __BOOT.panelUrl;
   const TITULO = document.title; // marca; o nome do cliente entra na frente
   const $ = (id) => document.getElementById(id);
+  // tema claro (padrão) / escuro: mesma escolha da página do vídeo
+  const SOL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  const LUA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  function aplicarTema(t) {
+    const escuro = t === 'escuro';
+    if (escuro) document.documentElement.dataset.tema = 'escuro'; else delete document.documentElement.dataset.tema;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = escuro ? '#0d0d0f' : '#f6f7f9';
+    $('temaBtn').innerHTML = escuro ? SOL : LUA;
+    $('temaBtn').setAttribute('aria-label', escuro ? 'Usar tema claro' : 'Usar tema escuro');
+  }
+  aplicarTema(document.documentElement.dataset.tema);
+  $('temaBtn').addEventListener('click', () => {
+    const novo = document.documentElement.dataset.tema === 'escuro' ? 'claro' : 'escuro';
+    try { localStorage.setItem('rv_tema', novo); } catch (e) { /* sem armazenamento */ }
+    aplicarTema(novo);
+  });
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
@@ -305,7 +343,6 @@
     render();
   });
   montar();
-  if (PANEL_URL) { $('painel').href = PANEL_URL; $('painel').hidden = false; }
 </script>
 </body>
 </html>

@@ -21,6 +21,22 @@
   'use strict';
   var API = "https://script.google.com/macros/s/AKfycbw6PkpDeQHazpFIO9VyTQ78wQSbiXyz6_DbAKSbjCtuj93_Ukzb53QpRI2zZSG5zqtI/exec";
   var PAGINA = "review";
+  // Dentro da moldura (iframe) de OUTRO site, um golpe pode deixar a página invisível por cima de um botão qualquer e
+  // fazer o cliente clicar em "Aprovar versão" sem saber (clickjacking). O GitHub Pages não deixa proibir isso por
+  // cabeçalho, então a própria página se recusa a montar e oferece abrir direto.
+  var emMoldura = true;
+  try { emMoldura = window.top !== window.self; } catch (e) { /* moldura de outro domínio: continua true */ }
+  if (emMoldura) {
+    var avisaMoldura = function () {
+      document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;background:var(--bg,#f6f7f9);color:var(--text,#16181d);min-height:100vh;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center">' +
+        '<p style="margin:0">Por segurança, esta página só abre direto no navegador.</p>' +
+        '<a id="rv-abrir" target="_blank" rel="noopener" style="color:var(--accent,#2b5fd9);font-size:16px">Abrir a página</a></div>';
+      document.getElementById('rv-abrir').href = location.href;
+      document.body.style.margin = '0';
+    };
+    if (document.readyState !== 'loading') avisaMoldura(); else document.addEventListener('DOMContentLoaded', avisaMoldura);
+    return;
+  }
   var q = new URLSearchParams(location.search);
   var chave = String(q.get(PAGINA === 'review' ? 'r' : 'c') || '').replace(/[^A-Za-z0-9]/g, '');
   var extra = '';
@@ -100,7 +116,7 @@
   function aviso(msg) {
     document.body.innerHTML = '<div class="rv-aviso"></div>';
     document.body.firstChild.textContent = msg;
-    document.body.firstChild.style.cssText = 'font-family:system-ui,sans-serif;background:#0d0d0f;color:#ececf0;min-height:100vh;display:flex;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center';
+    document.body.firstChild.style.cssText = 'font-family:system-ui,sans-serif;background:var(--bg,#f6f7f9);color:var(--text,#16181d);min-height:100vh;display:flex;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center';
     document.body.style.margin = '0';
   }
 
@@ -123,8 +139,10 @@
 })();
 </script>
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#0d0d0f">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#f6f7f9">
+<meta name="color-scheme" content="light dark">
+<!-- tema: claro por padrão; o cliente troca no botão do topo (lembrado em rv_tema). Roda antes de pintar: sem piscar. -->
+<script id="rv-tema">try{if(localStorage.getItem('rv_tema')==='escuro')document.documentElement.dataset.tema='escuro'}catch(e){}</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b8cff'/%3E%3Cpath d='M12 9.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L13.5 8.64A1 1 0 0 0 12 9.5z' fill='white'/%3E%3C/svg%3E">
 <!-- vídeo vem destes dois endereços: abrir a conexão já no começo adianta o primeiro quadro -->
 <link rel="preconnect" href="https://www.googleapis.com">
@@ -136,11 +154,31 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"></noscript>
 <style>
+  /* tema CLARO (padrão): textos com contraste ≥ 4,5:1 sobre o branco */
   :root{
-    --bg:#0d0d0f; --panel:#141417; --panel2:#1b1b1f; --line:#27272d;
-    --text:#ececf0; --muted:#8e8e98; --accent:#5b8cff; --accent-bg:#3b6ae6; --accent-ink:#fff;
-    --ok:#3ecf8e; --warn:#f5b84b; --danger:#ff6b6b;
+    --bg:#f6f7f9; --panel:#ffffff; --panel2:#f0f2f5; --line:#e1e4ea; --line2:#c9ced8;
+    --text:#16181d; --muted:#5d6370; --ph:#6b7180; --accent:#2b5fd9; --accent-bg:#3b6ae6; --accent-ink:#fff;
+    --ok:#0f7a4d; --warn:#9a5b00; --danger:#c62f2f; --danger-tx:#c62f2f; --toast:#ffffff;
+    --sombra:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
   }
+  /* tema ESCURO (o de antes) */
+  :root[data-tema="escuro"]{
+    --bg:#0d0d0f; --panel:#141417; --panel2:#1b1b1f; --line:#27272d; --line2:#3a3a42;
+    --text:#ececf0; --muted:#8e8e98; --ph:#9a9aa8; --accent:#5b8cff; --accent-bg:#3b6ae6; --accent-ink:#fff;
+    --ok:#3ecf8e; --warn:#f5b84b; --danger:#ff6b6b; --danger-tx:#ff8f8f; --toast:#222228; --sombra:none;
+  }
+  /* o player é sempre escuro (igual YouTube/Vimeo), nos dois temas */
+  .playerbox{--panel:#141417; --panel2:#1b1b1f; --text:#ececf0; --muted:#a3a3ad; --line:#27272d; --line2:#3a3a42; --accent:#5b8cff; color:var(--text)}
+  .temabtn{width:36px;height:36px;padding:0;justify-content:center}
+  .temabtn svg{width:18px;height:18px;flex:none}
+  .temabtn{order:9;flex:none} /* no computador fica no fim da barra; no celular, na linha da marca */
+  /* passo a passo curto pro cliente (some no modo editor e quando ele fecha) */
+  .dica{margin:10px 12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:13px;color:var(--text);display:flex;gap:10px;align-items:flex-start}
+  .dica ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;flex:1}
+  .dica b{font-weight:600}
+  .dica button{background:none;border:0;padding:2px 4px;color:var(--muted);font-size:16px;line-height:1}
+  .dica button:hover{color:var(--text)}
+  body.ed .dica{display:none}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
     font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -149,17 +187,18 @@
   [hidden]{display:none !important}
 
   /* ---------- topo ---------- */
-  .top{height:56px;display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--bg)}
+  .top{height:56px;display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--panel)}
   .brand{font-weight:700;letter-spacing:.2px;white-space:nowrap}
   .sep{width:1px;height:20px;background:var(--line)}
   .job{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+  h1.job{font-size:inherit;font-weight:inherit;line-height:inherit;margin:0} /* título da página pro leitor de tela, com a mesma cara */
   .job b{color:var(--text);font-weight:600}
   .actions{display:flex;align-items:center;gap:8px}
   select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:none}
   .pill{font-size:12px;padding:5px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
   .pill.ok{color:var(--ok);border-color:rgba(62,207,142,.35);background:rgba(62,207,142,.08)}
   .btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:8px;padding:7px 14px;font-weight:500;text-decoration:none;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
-  .btn:hover{border-color:#3a3a42}
+  .btn:hover{border-color:var(--line2)}
   .btn.primary{background:var(--accent-bg);border-color:var(--accent-bg);color:var(--accent-ink)}
   .btn.primary:hover{filter:brightness(.9)}
   .btn:disabled{opacity:.5;cursor:default}
@@ -191,7 +230,7 @@
   .icon svg{width:20px;height:20px}
   .time{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted);white-space:nowrap}
   .speed{background:none;border:1px solid #2b2b31;border-radius:6px;padding:2px 7px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);min-width:42px}
-  .speed:hover{color:var(--text);border-color:#3a3a42}
+  .speed:hover{color:var(--text);border-color:var(--line2)}
   .icon.sm svg{width:16px;height:16px}
   .copyadj{background:none;border:0;padding:0;font-size:12px;color:var(--accent);margin-left:8px}
   .copyadj:hover{text-decoration:underline}
@@ -214,13 +253,13 @@
   .toggle{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
   .list{flex:1;overflow:auto;padding:6px 10px}
   .empty{color:var(--muted);text-align:center;padding:40px 16px;font-size:13px}
-  .c{padding:12px 8px;border-bottom:1px solid #1f1f24;border-radius:8px;transition:background .3s}
+  .c{padding:12px 8px;border-bottom:1px solid var(--line);border-radius:8px;transition:background .3s}
   .c.flash{background:rgba(91,140,255,.12)}
   .c.resolved{opacity:.5}
   .pending{opacity:.6}
   .pending .when::after{content:' · enviando…'}
   .c-head{display:flex;align-items:center;gap:8px}
-  .av{width:26px;height:26px;border-radius:50%;background:#2a2a31;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none}
+  .av{width:26px;height:26px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none}
   .av.owner{background:var(--accent-bg);color:var(--accent-ink)}
   .author{font-weight:600;font-size:13px}
   .tag{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--accent);margin-left:6px}
@@ -231,7 +270,7 @@
   .c-actions{margin:6px 0 0 34px;display:flex;gap:14px}
   .c-actions button{background:none;border:0;padding:0;font-size:12px;color:var(--muted)}
   .c-actions button:hover{color:var(--text)}
-  .c-actions button.danger{color:#ff8f8f}
+  .c-actions button.danger{color:var(--danger-tx)}
   .replies{margin:8px 0 0 34px;border-left:2px solid var(--line);padding-left:10px}
   .reply{padding:8px 0}
   .reply .c-text{margin-left:34px}
@@ -239,7 +278,7 @@
   .composer{border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--panel)}
   .composer input,.composer textarea,.modal input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;outline:none;resize:none}
   .composer input:focus,.composer textarea:focus,.modal input:focus{border-color:var(--accent)}
-  .composer input::placeholder,.composer textarea::placeholder,.modal input::placeholder{color:#9a9aa8;opacity:1} /* contraste 4.5:1 sobre o fundo do campo */
+  .composer input::placeholder,.composer textarea::placeholder,.modal input::placeholder{color:var(--ph);opacity:1} /* contraste 4.5:1 sobre o fundo do campo */
   .composer-foot{display:flex;align-items:center;gap:8px}
   .chip{font-size:12px;font-variant-numeric:tabular-nums;color:var(--accent);background:rgba(91,140,255,.1);border-radius:4px;padding:3px 8px;white-space:nowrap}
   .whoami{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -250,11 +289,11 @@
 
   /* ---------- modal / toast ---------- */
   .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
-  .modal-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px}
+  .modal-card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--sombra);border-radius:12px;padding:22px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px}
   .modal-card h3{margin:0;font-size:16px}
   .modal-card p{margin:0;color:var(--muted)}
   .modal-actions{display:flex;justify-content:flex-end;gap:8px}
-  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#222228;border:1px solid var(--line);padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:all .2s;z-index:30;display:flex;gap:12px;align-items:center}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--toast);border:1px solid var(--line);box-shadow:var(--sombra);padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:all .2s;z-index:30;display:flex;gap:12px;align-items:center}
   .toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
   .toast button{background:none;border:0;color:var(--accent);font-weight:600;padding:0}
 
@@ -269,14 +308,12 @@
   .gate-card input:focus{border-color:var(--accent)}
   .gate-card .btn.big{min-height:48px;font-size:16px;font-weight:600;justify-content:center}
   .gate-note{margin:2px 0 0;color:var(--muted);font-size:13px}
-  .gate-panel{align-self:center;margin-top:18px;padding:12px 10px;color:var(--accent);font-size:14px;text-decoration:none}
-  .gate-panel:hover{text-decoration:underline}
-  .gate-panel:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
 
   /* ---------- celular ---------- */
   @media (max-width:900px){
     .top{height:auto;flex-wrap:wrap;padding:12px 14px;gap:10px}
     .sep{display:none}
+    .temabtn{order:0;margin-left:auto}
     .job{flex-basis:100%;order:3}
     .actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end;min-width:0}
     .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -326,8 +363,9 @@
 <body>
   <header class="top">
     <div class="brand"><span data-boot="brand">Thales Medeiros</span></div>
+    <button id="temaBtn" class="btn temabtn" type="button" aria-label="Usar tema escuro" title="Tema claro / escuro"></button>
     <div class="sep"></div>
-    <div class="job" id="job">Carregando…</div>
+    <h1 class="job" id="job">Carregando…</h1>
     <div class="actions">
       <select id="versionSel" hidden aria-label="Versão"></select>
       <span id="statusPill" class="pill" hidden></span>
@@ -342,13 +380,14 @@
       <div class="playerbox" id="playerbox">
         <div class="player" id="player">
           <video id="video" playsinline preload="metadata" controlslist="nodownload noplaybackrate" disablepictureinpicture></video>
-          <button class="bigplay" id="bigPlay" aria-label="Play"></button>
+          <button class="bigplay" id="bigPlay" aria-label="Reproduzir"></button>
           <div class="overlay" id="overlay">Carregando…</div>
         </div>
         <div class="controls">
-          <button class="icon" id="playBtn" aria-label="Play/Pause"></button>
+          <button class="icon" id="playBtn" aria-label="Reproduzir"></button>
           <span class="time" id="timeLbl">00:00 / 00:00</span>
-          <div class="bar" id="bar">
+          <!-- barra de tempo também pelo teclado (setas: 5 s; Home/End: início/fim) e anunciada pelo leitor de tela -->
+          <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Posição no vídeo" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="00:00 de 00:00">
             <div class="track"><div class="buf" id="buf"></div><div class="prog" id="prog"></div></div>
             <div id="markers"></div>
             <div class="hoverlbl" id="hoverLbl" hidden></div>
@@ -357,7 +396,7 @@
           <button class="icon sm" id="nextFrame" title="Próximo frame ( . )" aria-label="Próximo frame"></button>
           <button class="speed" id="qualBtn" title="Qualidade do vídeo" hidden>720p</button>
           <button class="speed" id="speedBtn" title="Velocidade">1x</button>
-          <button class="icon" id="muteBtn" aria-label="Som"></button>
+          <button class="icon" id="muteBtn" aria-label="Tirar o som"></button>
           <button class="icon" id="fsBtn" aria-label="Tela cheia"></button>
         </div>
       </div>
@@ -369,6 +408,14 @@
         <button class="copyadj" id="copyAdj" type="button" hidden>Copiar ajustes</button>
         <button class="copyadj" id="exportBtn" type="button" hidden>Exportar</button>
         <label class="toggle"><input type="checkbox" id="showResolved"> resolvidos</label>
+      </div>
+      <div class="dica" id="dica" hidden>
+        <ol>
+          <li>Dê o <b>play</b> e assista ao vídeo.</li>
+          <li>Quer mudar algo? <b>Pause</b> naquele ponto e escreva aqui embaixo. O tempo vai junto.</li>
+          <li>Ficou tudo certo? Clique em <b>Aprovar versão</b>, lá em cima.</li>
+        </ol>
+        <button type="button" id="dicaX" aria-label="Fechar o passo a passo">✕</button>
       </div>
       <div class="list" id="list"></div>
       <form class="composer" id="composer" autocomplete="off" onsubmit="return false">
@@ -405,7 +452,6 @@
       <input id="gateName" name="name" autocomplete="name" maxlength="60" placeholder="Ex.: Mariana Costa" enterkeyhint="go">
       <button class="btn primary big" id="gateOk" type="submit">Entrar</button>
       <p class="gate-note">É só para a equipe saber quem pediu cada ajuste. Sem e-mail e sem cadastro.</p>
-      <a class="gate-panel" id="gatePanel" href="#" target="_blank" rel="noopener" hidden>Painel do editor</a>
     </form>
   </div>
 
@@ -414,7 +460,7 @@
       <h3>Entrar como editor</h3>
       <p>Digite a sua senha de editor.</p>
       <input id="loginPass" type="password" placeholder="Senha" autocomplete="current-password" maxlength="200">
-      <p class="small" id="loginErr" style="color:#ff8f8f" hidden></p>
+      <p class="small" id="loginErr" style="color:var(--danger-tx)" hidden></p>
       <div class="modal-actions">
         <button class="btn" id="loginCancel" type="button">Ver como cliente</button>
         <button class="btn primary" id="loginOk" type="submit">Entrar</button>
@@ -463,12 +509,36 @@
   });
   window.addEventListener('unhandledrejection', function (e) { report('promise', (e.reason && e.reason.message) || e.reason || '', ''); });
   const OWNER_NAME = __BOOT.ownerName;
-  const PANEL_URL = __BOOT.panelUrl; // endereço do painel (vazio se a senha de editor não está ativa)
   const BRAND_NAME = __BOOT.brand; // marca (vem do servidor: cada instalação tem a sua)
   const INITIAL = __BOOT.initial;
 
   const $ = (id) => document.getElementById(id);
   const video = $('video');
+
+  // ---------- tema claro (padrão) / escuro ----------
+  const SOL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  const LUA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  function aplicarTema(t) {
+    const escuro = t === 'escuro';
+    if (escuro) document.documentElement.dataset.tema = 'escuro'; else delete document.documentElement.dataset.tema;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = escuro ? '#0d0d0f' : '#f6f7f9';
+    // mostra o tema pra onde o botão LEVA
+    $('temaBtn').innerHTML = escuro ? SOL : LUA;
+    $('temaBtn').setAttribute('aria-label', escuro ? 'Usar tema claro' : 'Usar tema escuro');
+  }
+  aplicarTema(document.documentElement.dataset.tema);
+  // passo a passo: aparece até a pessoa fechar (lembrado em rv_dica)
+  try { $('dica').hidden = localStorage.getItem('rv_dica') === '1'; } catch (e) { $('dica').hidden = false; }
+  $('dicaX').addEventListener('click', () => {
+    $('dica').hidden = true;
+    try { localStorage.setItem('rv_dica', '1'); } catch (e) { /* sem armazenamento */ }
+  });
+  $('temaBtn').addEventListener('click', () => {
+    const novo = document.documentElement.dataset.tema === 'escuro' ? 'claro' : 'escuro';
+    try { localStorage.setItem('rv_tema', novo); } catch (e) { /* sem armazenamento */ }
+    aplicarTema(novo);
+  });
   const ICON = {
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
@@ -608,7 +678,7 @@
       const n = d.versions.length;
       toast(`Nova versão disponível (V${n}).`, `Ver V${n}`, () => selectVersion(n - 1));
     }
-    renderVersions(); renderStatus(); renderComments(); renderMarkers(); renderComposer();
+    renderVersions(); renderStatus(); renderComments(); renderMarkers(); renderComposer(); renderQual();
   }
   // página rápida: os dados atuais chegaram depois de abrir com os da última visita
   window.__rvFresh = function (d) { if (state.data && d && d.token !== state.data.token) applyData(d, true); };
@@ -877,8 +947,11 @@
     $('modalText').textContent = `Confirma que a V${v.n} está aprovada? O ${OWNER_NAME} recebe um aviso.`;
     $('modalName').hidden = !!myName();
     $('modal').hidden = false;
+    // foco dentro da janela (teclado e leitor de tela "entram" nela): no nome, se faltar; senão no Cancelar,
+    // pra um Enter ou Espaço por reflexo nunca aprovar sem querer
+    setTimeout(() => { try { ($('modalName').hidden ? $('modalCancel') : $('modalName')).focus(); } catch (e) { /* sem foco */ } }, 30);
   };
-  $('modalCancel').onclick = () => { $('modal').hidden = true; };
+  $('modalCancel').onclick = () => { $('modal').hidden = true; $('approveBtn').focus(); };
   $('modalOk').onclick = async () => {
     let name = myName();
     if (!name) {
@@ -909,8 +982,9 @@
   $('bigPlay').onclick = togglePlay;
   video.addEventListener('click', togglePlay);
   $('playBtn').onclick = togglePlay;
-  video.addEventListener('play', () => { $('playBtn').innerHTML = ICON.pause; $('player').classList.add('playing'); });
-  video.addEventListener('pause', () => { $('playBtn').innerHTML = ICON.play; $('player').classList.remove('playing'); updateChip(); });
+  // o nome do botão acompanha o estado (o leitor de tela diz "Pausar" quando está tocando)
+  video.addEventListener('play', () => { $('playBtn').innerHTML = ICON.pause; $('playBtn').setAttribute('aria-label', 'Pausar'); $('player').classList.add('playing'); });
+  video.addEventListener('pause', () => { $('playBtn').innerHTML = ICON.play; $('playBtn').setAttribute('aria-label', 'Reproduzir'); $('player').classList.remove('playing'); updateChip(); });
   video.addEventListener('loadedmetadata', () => {
     clearTimeout(loadTimer); clearTimeout(hintTimer);
     $('overlay').hidden = true;
@@ -938,10 +1012,55 @@
   video.addEventListener('waiting', () => $('player').classList.add('buffering'));
   ['playing', 'canplay', 'pause', 'seeked'].forEach((n) => video.addEventListener(n, () => $('player').classList.remove('buffering')));
 
+  // ---------- internet fraca: o vídeo travando troca sozinho pra cópia mais leve ----------
+  // Olhar "3G / economia de dados" não pega a internet ruim que se diz 4G ou Wi-Fi. Aqui vale o que acontece de
+  // verdade: uma travada de 3 s ou 3 travadas em 1 minuto, tocando (não conta o carregamento logo depois de pular),
+  // e o player desce um degrau (original → maior cópia leve → 480p). Quem escolheu a qualidade no botão manda.
+  let travadas = [], travaT = 0, ultimoPulo = 0, jaTocou = false;
+  video.addEventListener('seeking', () => { ultimoPulo = Date.now(); });
+  video.addEventListener('playing', () => { jaTocou = true; clearTimeout(travaT); });
+  video.addEventListener('pause', () => clearTimeout(travaT));
+  video.addEventListener('waiting', () => {
+    if (!jaTocou || video.paused || Date.now() - ultimoPulo < 1500) return;
+    const agora = Date.now();
+    travadas = travadas.filter((t) => agora - t < 60000).concat(agora);
+    clearTimeout(travaT);
+    if (travadas.length >= 3) { baixarQualidade('travou ' + travadas.length + 'x em 1 min'); return; }
+    travaT = setTimeout(() => { if (video.readyState < 3 && !video.paused) baixarQualidade('travada de 3 s'); }, 3000);
+  });
+  function maisLeve(v) {
+    const q = (v.q || []).filter((x) => x.url).slice().sort((a, b) => b.h - a.h);
+    if (!q.length || !curSrc) return null;
+    if (!curSrc.h) return q[0];                       // estava no original: a maior cópia leve
+    return q.filter((x) => x.h < curSrc.h)[0] || null; // a próxima abaixo
+  }
+  function baixarQualidade(porque) {
+    clearTimeout(travaT);
+    const v = cur();
+    if (!v || store.get('rv_q')) return;
+    const alvo = maisLeve(v);
+    if (!alvo) return;
+    travadas = []; jaTocou = false;
+    report('qualidade', 'trocou sozinho pra ' + alvo.h + 'p (' + porque + ')', v.name);
+    resume = { t: video.currentTime || 0, play: true };
+    srcTry = 0; curSrc = alvo; renderQual(); startSrc(v, alvo.url);
+    toast(`Sua internet está lenta: trocamos pra ${alvo.h}p pra não travar.`);
+  }
+
+  let ariaSeg = -1;
   function updateTime() {
     const d = video.duration || 0;
     $('timeLbl').textContent = `${tc(video.currentTime)} / ${fmt(d)}`;
     $('prog').style.width = d ? (video.currentTime / d * 100) + '%' : '0';
+    // barra de tempo pro leitor de tela: só muda quando o segundo muda (não fala 4x por segundo)
+    const s = Math.floor(video.currentTime || 0);
+    if (s !== ariaSeg && isFinite(d)) {
+      ariaSeg = s;
+      const b = $('bar');
+      b.setAttribute('aria-valuemax', String(Math.floor(d)));
+      b.setAttribute('aria-valuenow', String(s));
+      b.setAttribute('aria-valuetext', `${fmt(s)} de ${fmt(d)}`);
+    }
     if (video.paused) updateChip();
   }
 
@@ -956,10 +1075,12 @@
   // barra de progresso: clicar/arrastar
   const bar = $('bar');
   let dragging = false;
+  // marcador: mostra o comentário só quando foi um TOQUE (soltou sem arrastar); num arrasto a página não pode rolar junto
+  let marcaPend = null, marcaX = 0;
   function barT(e) { const r = bar.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (video.duration || 0); }
   bar.addEventListener('pointerdown', (e) => {
     const m = e.target.closest('.marker');
-    if (m) { dragging = true; bar.setPointerCapture(e.pointerId); /* tocou perto de um marcador e arrastou: continua a arrastar */ seek(Number(m.dataset.t)); video.pause(); if (!state.showResolved && m.classList.contains('res')) { state.showResolved = true; $('showResolved').checked = true; renderComments(); } flash(m.dataset.id); return; }
+    if (m) { dragging = true; bar.setPointerCapture(e.pointerId); /* tocou perto de um marcador e arrastou: continua a arrastar */ seek(Number(m.dataset.t)); video.pause(); if (!state.showResolved && m.classList.contains('res')) { state.showResolved = true; $('showResolved').checked = true; renderComments(); } marcaPend = m.dataset.id; marcaX = e.clientX; return; }
     dragging = true; bar.setPointerCapture(e.pointerId); seek(barT(e));
   });
   bar.addEventListener('pointermove', (e) => {
@@ -967,12 +1088,21 @@
     if (!video.duration) return;
     const r = bar.getBoundingClientRect();
     lbl.hidden = false; lbl.style.left = (e.clientX - r.left) + 'px'; lbl.textContent = fmt(barT(e));
-    if (dragging) seek(barT(e));
+    if (dragging && marcaPend && Math.abs(e.clientX - marcaX) > 8) marcaPend = null;
+    if (dragging && !marcaPend) seek(barT(e));
   });
-  bar.addEventListener('pointerup', () => { dragging = false; });
+  bar.addEventListener('pointerup', () => {
+    dragging = false;
+    if (marcaPend) { const id = marcaPend; marcaPend = null; flash(id); }
+  });
+  bar.addEventListener('pointercancel', () => { dragging = false; marcaPend = null; });
   bar.addEventListener('pointerleave', () => { $('hoverLbl').hidden = true; });
 
-  $('muteBtn').onclick = () => { video.muted = !video.muted; $('muteBtn').innerHTML = video.muted ? ICON.mute : ICON.vol; };
+  $('muteBtn').onclick = () => {
+    video.muted = !video.muted;
+    $('muteBtn').innerHTML = video.muted ? ICON.mute : ICON.vol;
+    $('muteBtn').setAttribute('aria-label', video.muted ? 'Ligar o som' : 'Tirar o som');
+  };
   $('fsBtn').onclick = () => {
     const box = $('playerbox');
     try {
@@ -1352,6 +1482,8 @@
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
     else if (e.key === 'ArrowLeft') seek(video.currentTime - 5);
     else if (e.key === 'ArrowRight') seek(video.currentTime + 5);
+    else if (a === bar && e.key === 'Home') { e.preventDefault(); seek(0); }
+    else if (a === bar && e.key === 'End') { e.preventDefault(); seek(video.duration); }
     else if (e.key === ',') stepFrame(-1);
     else if (e.key === '.') stepFrame(1);
   });
@@ -1366,7 +1498,6 @@
   function openGate() {
     if (EDITOR_KEY || LOGIN_NEEDED || store.get('rv_name')) return;
     $('gateTitle').textContent = (state.data && state.data.title) || INITIAL.title || '';
-    if (PANEL_URL) { $('gatePanel').href = PANEL_URL; $('gatePanel').hidden = false; }
     $('gate').hidden = false;
     setTimeout(() => { try { $('gateName').focus(); } catch (e) { /* sem foco */ } }, 60);
   }
