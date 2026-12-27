@@ -43,7 +43,7 @@
     if (q.get('editor')) extra += '&editor=1';
   }
   if (!window.fetch || !window.Proxy || !window.Promise) {
-    location.replace(API + '?' + (PAGINA === 'review' ? 'r=' : 'c=') + chave + extra);
+    location.replace(API + '?' + (PAGINA === 'review' ? 'r=' : 'cli=') + chave + extra);
     return;
   }
 
@@ -89,7 +89,7 @@
     } catch (e) { /* sem armazenamento: só não abre instantâneo da próxima vez */ }
   }
   var pedido = chave
-    ? fetch(API + '?api=' + PAGINA + '&' + (PAGINA === 'review' ? 'r=' : 'c=') + chave + extra).then(function (r) { return r.json(); })
+    ? fetch(API + '?api=' + PAGINA + '&' + (PAGINA === 'review' ? 'r=' : 'cli=') + chave + extra).then(function (r) { return r.json(); })
     : Promise.resolve({ ok: false, erro: 'Link inválido.' });
   var anterior = ler(); // revisão E perfil do cliente: quem volta vê a página na hora
 
