@@ -558,7 +558,7 @@
       <label for="gateName">Seu nome</label>
       <input id="gateName" name="name" autocomplete="name" maxlength="60" placeholder="Ex.: Mariana Costa" enterkeyhint="go">
       <button class="btn primary big" id="gateOk" type="submit">Entrar</button>
-      <p class="gate-note">É só para a equipe saber quem pediu cada ajuste. Sem e-mail e sem cadastro.</p>
+      <p class="gate-note">É só para a equipe saber quem assistiu e quem pediu cada ajuste. Sem e-mail e sem cadastro.</p>
     </form>
   </div>
 
@@ -1274,6 +1274,33 @@
   $('keysBtn').onclick = () => { $('keysModal').hidden = false; $('keysOk').focus(); };
   $('keysOk').onclick = () => { $('keysModal').hidden = true; $('keysBtn').focus(); };
 
+  // ---------- quem assistiu (só o painel vê) ----------
+  // Conta os pedaços do vídeo que tocaram de verdade (pular não conta) e avisa o servidor ao abrir e a cada quarto visto.
+  const VISTA = { arq: '', partes: new Set(), enviado: -1, quando: 0, t: 0 };
+  function avisarVista() {
+    clearTimeout(VISTA.t);
+    const v = cur(), nome = store.get('rv_name');
+    if (!v || EDITOR_KEY || LOGIN_NEEDED || !nome || document.hidden) return;
+    if (VISTA.arq !== v.fileId) { VISTA.arq = v.fileId; VISTA.partes = new Set(); VISTA.enviado = -1; }
+    const pct = Math.round(VISTA.partes.size / 40 * 100), marco = pct >= 95 ? 100 : Math.floor(pct / 25) * 25;
+    if (marco <= VISTA.enviado) return;
+    const falta = 8000 - (Date.now() - VISTA.quando); // vídeo curto: junta os avisos em vez de mandar 4 seguidos
+    if (falta > 0) { VISTA.t = setTimeout(avisarVista, falta); return; }
+    const abriu = VISTA.enviado < 0;
+    VISTA.enviado = marco; VISTA.quando = Date.now();
+    api('logView', { code: CODE, fileId: v.fileId, name: nome, key: ownerKey(), pct: marco === 100 ? 100 : pct, open: abriu }).catch(() => { /* só estatística */ });
+  }
+  video.addEventListener('timeupdate', () => {
+    const v = cur();
+    if (!v || video.paused || video.seeking || !isFinite(video.duration) || !video.duration) return;
+    if (VISTA.arq !== v.fileId) avisarVista();
+    VISTA.partes.add(Math.min(39, Math.floor(video.currentTime / video.duration * 40)));
+    avisarVista();
+  });
+  video.addEventListener('ended', avisarVista);
+  setTimeout(avisarVista, 4000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) avisarVista(); });
+
   // ---------- revisão fina: frame a frame, velocidade, fps ----------
   $('prevFrame').innerHTML = ICON.prev;
   $('nextFrame').innerHTML = ICON.next;
@@ -1671,6 +1698,7 @@
     $('gate').hidden = true;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // Espaço volta a ser play/pause
     renderComposer();
+    setTimeout(avisarVista, 4000);
   });
   openGate();
 
