@@ -73,11 +73,11 @@
   // ---------- dados ----------
   var CK = 'rv_boot:' + PAGINA + ':' + chave + extra;
   function ler() { try { var c = JSON.parse(localStorage.getItem(CK) || 'null'); return c && c.b && Date.now() - c.t < 60 * 864e5 ? c.b : null; } catch (e) { return null; } }
-  function guardar(b) {
+  function guardar(b, chaveDe) {
     try {
       var s = JSON.stringify({ t: Date.now(), b: b });
       if (s.length > 1500000) return; // job gigante: não vale ocupar o armazenamento do cliente
-      localStorage.setItem(CK, s);
+      localStorage.setItem(chaveDe || CK, s);
       // guarda só as 12 visitas mais recentes
       var ks = [];
       for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('rv_boot:') === 0) ks.push(k); }
@@ -118,6 +118,42 @@
     document.body.style.margin = '0';
   }
 
+  // 1ª visita: o nome é a 1ª coisa que o cliente digita, então pede JÁ, enquanto o Google responde (1 a 2 s).
+  // Quando os dados chegam, a página assume a mesma tela (openGate, no Revisao.html) sem apagar o que foi digitado.
+  function pedirNome() {
+    var g = document.getElementById('gate'), f = document.getElementById('gateForm'), i = document.getElementById('gateName');
+    var tem = '';
+    try { tem = localStorage.getItem('rv_name'); } catch (e) { return; } // sem armazenamento: a página pede depois
+    if (iniciado || tem || !g || !f || !i) return;
+    document.getElementById('gateTitle').textContent = 'Revisão de vídeo';
+    g.hidden = false;
+    f.addEventListener('submit', function (e) {
+      if (iniciado) return; // daqui em diante quem cuida é a página
+      e.preventDefault();
+      var n = i.value.replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!n) { i.focus(); return; }
+      try { localStorage.setItem('rv_name', n); } catch (err) { return; }
+      g.hidden = true; i.blur();
+    });
+    setTimeout(function () { try { i.focus(); } catch (e) { /* sem foco */ } }, 60);
+  }
+  if (PAGINA === 'review' && chave && !extra && !anterior) dom.then(pedirNome);
+
+  // Perfil do cliente: enquanto ele olha a lista, já busca os 3 primeiros vídeos que faltam aprovar. Tocou, abriu na hora.
+  function adiantar(jobs) {
+    var cx = navigator.connection;
+    if (cx && (cx.saveData || /2g/.test(cx.effectiveType || ''))) return;
+    var fila = (jobs || []).filter(function (j) { return !j.approved && j.versions; }).map(function (j) {
+      try { var u = new URL(j.link); return u.origin === location.origin ? u.searchParams.get('r') : ''; } catch (e) { return ''; }
+    }).filter(function (c) { return /^[A-Za-z0-9]{4,32}$/.test(c || ''); }).slice(0, 3);
+    (function proximo() {
+      var c = fila.shift();
+      if (!c) return;
+      fetch(API + '?api=review&r=' + c).then(function (r) { return r.json(); })
+        .then(function (b) { if (b && b.ok) guardar(b, 'rv_boot:review:' + c); }).catch(function () { /* só um adianto */ }).then(proximo);
+    })();
+  }
+
   if (anterior) dom.then(function () { if (!iniciado) iniciar(anterior); });
   pedido.then(function (b) {
     if (!b || !b.ok) {
@@ -125,6 +161,7 @@
       return dom.then(function () { aviso((b && b.erro) || 'Link não encontrado.'); });
     }
     guardar(b);
+    if (PAGINA === 'client') setTimeout(function () { adiantar(b.initial.jobs); }, 400);
     return dom.then(function () {
       if (!iniciado) iniciar(b);
       else { preencher(b); if (window.__rvFresh) window.__rvFresh(b.initial); }
@@ -147,13 +184,15 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b8cff'/%3E%3Cpath d='M12 9.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L13.5 8.64A1 1 0 0 0 12 9.5z' fill='white'/%3E%3C/svg%3E">
 <style>
   :root{
+    color-scheme:light;
     --bg:#f6f7f9; --panel:#ffffff; --panel2:#f0f2f5; --line:#e1e4ea;
     --text:#16181d; --muted:#5d6370; --accent:#2b5fd9; --accent-bg:#3b6ae6; --ok:#0f7a4d; --warn:#9a5b00;
     --sombra:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
   }
   :root[data-tema="escuro"]{
-    --bg:#0d0d0f; --panel:#141417; --panel2:#1b1b1f; --line:#27272d;
-    --text:#ececf0; --muted:#9a9aa8; --accent:#5b8cff; --accent-bg:#3b6ae6; --ok:#3ecf8e; --warn:#f5b84b; --sombra:none;
+    color-scheme:dark;
+    --bg:#0e1116; --panel:#171b21; --panel2:#242a32; --line:#262c35;
+    --text:#f1f4f7; --muted:#9aa4b1; --accent:#7ba2ff; --accent-bg:#3b6ae6; --ok:#3ecf8e; --warn:#f5b84b; --sombra:none;
   }
   .temabtn{margin-left:auto;width:44px;height:44px;flex:none;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
   .temabtn svg{width:18px;height:18px}
@@ -167,28 +206,38 @@
   .top{display:flex;align-items:center;gap:10px;margin-bottom:22px}
   .brand{font-weight:700}
   .top span.muted{color:var(--muted)}
-  h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+  h1{font-size:24px;line-height:1.2;letter-spacing:-.5px;font-weight:600;margin:0 0 4px;overflow-wrap:anywhere}
   .sub{color:var(--muted);margin:0 0 22px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:24px 18px}
   .tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 22px}
   .tools .busca{margin:0;flex:1 1 240px}
+  .tools select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);font:inherit;font-size:16px;padding:0 12px;max-width:100%}
+  .tools select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .tools .vista{margin-left:auto}
+  @media (max-width:560px){.tools{gap:10px;margin-bottom:18px}.tools .busca{flex:1 0 100%;max-width:none}.tools select{flex:1 1 90px;min-width:0}.tools .vista button{padding:0 10px}}
+  @media (min-width:900px){.tools select{font-size:14px}}
   .vista{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel2)}
-  .vista button{border:0;background:none;color:var(--muted);font:inherit;font-size:14px;min-height:44px;padding:0 16px;cursor:pointer}
+  .vista button{display:inline-flex;align-items:center;gap:7px;border:0;background:none;color:var(--muted);font:inherit;font-size:14px;min-height:44px;padding:0 16px;cursor:pointer}
   .vista button[aria-pressed="true"]{background:var(--accent-bg);color:#fff;font-weight:600}
   .vista button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   /* vista em lista: sem miniatura, uma linha por vídeo */
-  .lista{display:flex;flex-direction:column;gap:8px}
-  .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:16px;row-gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);box-shadow:var(--sombra);border-radius:12px;padding:12px 14px}
+  .vista svg{width:17px;height:17px}
+  .lista{display:flex;flex-direction:column}
+  .row{display:grid;grid-template-columns:minmax(0,1fr) 190px 308px;column-gap:16px;row-gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:14px 10px}
+  .row:hover{background:var(--panel)}
   .row h3{font-size:16px;line-height:1.3;margin:0}
-  .row .pill{align-self:center}
-  .row .racts{display:flex;gap:8px}
+  .row .pill{align-self:center;justify-self:start}
+  .row .racts{display:flex;gap:8px;justify-content:flex-end}
   .row .racts .btn{flex:none;min-width:150px}
   .row .vers{grid-column:1/-1;margin-top:0}
   @media (max-width:700px){.row{grid-template-columns:1fr}.row .pill{justify-self:start}.row .racts .btn{flex:1;min-width:0}}
-  .card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--sombra);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
-  .thumb{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
+  .card{display:flex;flex-direction:column;min-width:0}
+  a.capa{text-decoration:none;position:relative;display:block;border-radius:12px;overflow:hidden;background:var(--panel2)}
+  a.capa:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .selo{position:absolute;right:8px;bottom:8px;font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px;background:rgba(0,0,0,.72);color:#fff}
+  .thumb{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--panel2)}
   .thumb.ph{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
-  .body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
+  .body{padding:12px 2px 6px;display:flex;flex-direction:column;gap:8px;flex:1}
   .body h3{font-size:16px;line-height:1.3;margin:0}
   .ano{margin:0 0 26px}
   .ano h2{font-size:18px;margin:0 0 12px;display:flex;align-items:baseline;gap:6px}
@@ -196,15 +245,15 @@
   .busca{width:100%;max-width:420px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:16px;min-height:44px;color:var(--text);outline:none}
   .busca:focus{border-color:var(--accent)}
   .vers{margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
-  .vers summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:36px;display:flex;align-items:center}
+  .vers summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:44px;display:flex;align-items:center}
   .vers ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
   .vers li{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:36px}
-  .vers li a{color:var(--text);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+  .vers li a{display:inline-flex;align-items:center;min-height:44px;color:var(--text);font-weight:600;text-decoration:underline;text-underline-offset:3px}
   .vers li span{color:var(--muted);font-size:13px}
   .meta{color:var(--muted);font-size:13px}
-  .pill{align-self:flex-start;font-size:13px;border-radius:999px;padding:3px 10px;border:1px solid var(--line);background:var(--panel2);color:var(--muted)}
-  .pill.ok{color:var(--ok);border-color:rgba(62,207,142,.4);background:rgba(62,207,142,.08)}
-  .pill.wait{color:var(--warn);border-color:rgba(245,184,75,.4);background:rgba(245,184,75,.08)}
+  .pill{align-self:flex-start;font-size:13px;border-radius:6px;padding:4px 10px;background:var(--panel2);color:var(--muted);font-weight:500}
+  .pill.ok{color:var(--ok);background:rgba(62,207,142,.12)}
+  .pill.wait{color:var(--warn);background:rgba(245,184,75,.12)}
   .acts{display:flex;gap:8px;margin-top:auto;padding-top:6px}
   .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);text-decoration:none;font-weight:600;font-size:14px;flex:1}
   .btn.primary{background:var(--accent-bg);border-color:var(--accent-bg);color:#fff}
@@ -220,9 +269,10 @@
     <p class="sub" id="sub"></p>
     <div class="tools" id="tools" hidden>
       <input class="busca" id="busca" type="search" placeholder="Buscar vídeo…" aria-label="Buscar vídeo" autocomplete="off" hidden>
+      <select id="stSel" aria-label="Filtrar por status"><option value="">Todos</option><option value="falta">Falta aprovar</option><option value="ok">Aprovados</option></select>
       <div class="vista" id="vista" role="group" aria-label="Como mostrar os vídeos">
-        <button type="button" data-v="cards" aria-pressed="true">Com prévia</button>
-        <button type="button" data-v="lista" aria-pressed="false">Só lista</button>
+        <button type="button" data-v="cards" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>Com prévia</button>
+        <button type="button" data-v="lista" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6v.01M4.5 12v.01M4.5 18v.01"/></svg>Só lista</button>
       </div>
     </div>
     <div id="grid"></div>
@@ -239,7 +289,7 @@
     const escuro = t === 'escuro';
     if (escuro) document.documentElement.dataset.tema = 'escuro'; else delete document.documentElement.dataset.tema;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = escuro ? '#0d0d0f' : '#f6f7f9';
+    if (meta) meta.content = escuro ? '#0e1116' : '#f6f7f9';
     $('temaBtn').innerHTML = escuro ? SOL : LUA;
     $('temaBtn').setAttribute('aria-label', escuro ? 'Usar tema claro' : 'Usar tema escuro');
   }
@@ -291,7 +341,7 @@
       ? `<img class="thumb" src="${esc(seguro(j.thumb))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;thumb ph&quot;>Sem miniatura</div>'">`
       : '<div class="thumb ph">Sem miniatura</div>';
     const versoes = versoesDe(j);
-    return `<article class="card">${img}
+    return `<article class="card"><a class="capa" href="${esc(seguro(j.link))}" tabindex="-1" aria-hidden="true">${img}<span class="selo">V${esc(j.versions)}</span></a>
       <div class="body">
         <h3>${esc(j.title)}</h3>
         <div class="meta">V${esc(j.versions)} · enviada em ${esc(dataBR(j.date))}</div>
@@ -304,15 +354,16 @@
   // agrupa por ano (mais novo primeiro); vídeo sem ano vai pra "Outros"
   function render() {
     const q = norm($('busca').value.trim());
-    const lista = DATA.jobs.filter((j) => !q || norm(j.title).includes(q));
+    const st = $('stSel').value;
+    const lista = DATA.jobs.filter((j) => (!q || norm(j.title).includes(q)) && (!st || (st === 'ok') === !!j.approved));
     const grupos = {};
     lista.forEach((j) => { (grupos[j.year || 'Outros'] = grupos[j.year || 'Outros'] || []).push(j); });
     const anos = Object.keys(grupos).sort((a, b) => (a === 'Outros' ? 1 : b === 'Outros' ? -1 : b.localeCompare(a)));
     $('sub').textContent = DATA.jobs.length
-      ? (q ? `${lista.length} de ${DATA.jobs.length} vídeos.` : `${DATA.jobs.length} vídeo${DATA.jobs.length > 1 ? 's' : ''}. Toque num deles para assistir e deixar seus comentários.`)
+      ? (q || st ? `${lista.length} de ${DATA.jobs.length} vídeos.` : `${DATA.jobs.length} vídeo${DATA.jobs.length > 1 ? 's' : ''}. Toque num deles para assistir e deixar seus comentários.`)
       : '';
     $('grid').innerHTML = !DATA.jobs.length ? '<div class="empty">Nenhum vídeo por aqui ainda.</div>'
-      : !lista.length ? '<div class="empty">Nenhum vídeo com esse nome.</div>'
+      : !lista.length ? (q ? '<div class="empty">Nenhum vídeo com esse nome.</div>' : '<div class="empty">' + (st === 'ok' ? 'Nenhum vídeo aprovado ainda.' : 'Nada pendente: tudo aprovado.') + '</div>')
       : anos.map((a) => `<section class="ano" aria-label="${esc(a)}"><h2>${esc(a)} <span>· ${grupos[a].length} vídeo${grupos[a].length > 1 ? 's' : ''}</span></h2><div class="${vista === 'lista' ? 'lista' : 'grid'}">${grupos[a].map(vista === 'lista' ? linha : card).join('')}</div></section>`).join('');
     document.querySelectorAll('#vista button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === vista)));
   }
@@ -335,6 +386,7 @@
     clearTimeout(buscaT);
     if (DATA.jobs.length > 60) buscaT = setTimeout(render, 120); else render();
   });
+  $('stSel').addEventListener('change', render);
   $('vista').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-v]');
     if (!b) return;

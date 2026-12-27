@@ -75,11 +75,11 @@
   // ---------- dados ----------
   var CK = 'rv_boot:' + PAGINA + ':' + chave + extra;
   function ler() { try { var c = JSON.parse(localStorage.getItem(CK) || 'null'); return c && c.b && Date.now() - c.t < 60 * 864e5 ? c.b : null; } catch (e) { return null; } }
-  function guardar(b) {
+  function guardar(b, chaveDe) {
     try {
       var s = JSON.stringify({ t: Date.now(), b: b });
       if (s.length > 1500000) return; // job gigante: não vale ocupar o armazenamento do cliente
-      localStorage.setItem(CK, s);
+      localStorage.setItem(chaveDe || CK, s);
       // guarda só as 12 visitas mais recentes
       var ks = [];
       for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('rv_boot:') === 0) ks.push(k); }
@@ -120,6 +120,42 @@
     document.body.style.margin = '0';
   }
 
+  // 1ª visita: o nome é a 1ª coisa que o cliente digita, então pede JÁ, enquanto o Google responde (1 a 2 s).
+  // Quando os dados chegam, a página assume a mesma tela (openGate, no Revisao.html) sem apagar o que foi digitado.
+  function pedirNome() {
+    var g = document.getElementById('gate'), f = document.getElementById('gateForm'), i = document.getElementById('gateName');
+    var tem = '';
+    try { tem = localStorage.getItem('rv_name'); } catch (e) { return; } // sem armazenamento: a página pede depois
+    if (iniciado || tem || !g || !f || !i) return;
+    document.getElementById('gateTitle').textContent = 'Revisão de vídeo';
+    g.hidden = false;
+    f.addEventListener('submit', function (e) {
+      if (iniciado) return; // daqui em diante quem cuida é a página
+      e.preventDefault();
+      var n = i.value.replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!n) { i.focus(); return; }
+      try { localStorage.setItem('rv_name', n); } catch (err) { return; }
+      g.hidden = true; i.blur();
+    });
+    setTimeout(function () { try { i.focus(); } catch (e) { /* sem foco */ } }, 60);
+  }
+  if (PAGINA === 'review' && chave && !extra && !anterior) dom.then(pedirNome);
+
+  // Perfil do cliente: enquanto ele olha a lista, já busca os 3 primeiros vídeos que faltam aprovar. Tocou, abriu na hora.
+  function adiantar(jobs) {
+    var cx = navigator.connection;
+    if (cx && (cx.saveData || /2g/.test(cx.effectiveType || ''))) return;
+    var fila = (jobs || []).filter(function (j) { return !j.approved && j.versions; }).map(function (j) {
+      try { var u = new URL(j.link); return u.origin === location.origin ? u.searchParams.get('r') : ''; } catch (e) { return ''; }
+    }).filter(function (c) { return /^[A-Za-z0-9]{4,32}$/.test(c || ''); }).slice(0, 3);
+    (function proximo() {
+      var c = fila.shift();
+      if (!c) return;
+      fetch(API + '?api=review&r=' + c).then(function (r) { return r.json(); })
+        .then(function (b) { if (b && b.ok) guardar(b, 'rv_boot:review:' + c); }).catch(function () { /* só um adianto */ }).then(proximo);
+    })();
+  }
+
   if (anterior) dom.then(function () { if (!iniciado) iniciar(anterior); });
   pedido.then(function (b) {
     if (!b || !b.ok) {
@@ -127,6 +163,7 @@
       return dom.then(function () { aviso((b && b.erro) || 'Link não encontrado.'); });
     }
     guardar(b);
+    if (PAGINA === 'client') setTimeout(function () { adiantar(b.initial.jobs); }, 400);
     return dom.then(function () {
       if (!iniciado) iniciar(b);
       else { preencher(b); if (window.__rvFresh) window.__rvFresh(b.initial); }
@@ -149,13 +186,15 @@
 <link rel="preconnect" href="https://drive.usercontent.google.com">
 <!-- miniatura (capa do vídeo enquanto ele carrega) -->
 <link rel="dns-prefetch" href="https://lh3.googleusercontent.com">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+<!-- fonte Inter só em tela larga: no celular a fonte do aparelho abre sem baixar nada -->
+<link rel="preconnect" href="https://fonts.googleapis.com" media="(min-width:901px)">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin media="(min-width:901px)">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='(min-width:901px)'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"></noscript>
 <style>
   /* tema CLARO (padrão): textos com contraste ≥ 4,5:1 sobre o branco */
   :root{
+    color-scheme:light;
     --bg:#f6f7f9; --panel:#ffffff; --panel2:#f0f2f5; --line:#e1e4ea; --line2:#c9ced8;
     --text:#16181d; --muted:#5d6370; --ph:#6b7180; --accent:#2b5fd9; --accent-bg:#3b6ae6; --accent-ink:#fff;
     --ok:#0f7a4d; --warn:#9a5b00; --danger:#c62f2f; --danger-tx:#c62f2f; --toast:#ffffff;
@@ -163,17 +202,18 @@
   }
   /* tema ESCURO (o de antes) */
   :root[data-tema="escuro"]{
-    --bg:#0d0d0f; --panel:#141417; --panel2:#1b1b1f; --line:#27272d; --line2:#3a3a42;
-    --text:#ececf0; --muted:#8e8e98; --ph:#9a9aa8; --accent:#5b8cff; --accent-bg:#3b6ae6; --accent-ink:#fff;
-    --ok:#3ecf8e; --warn:#f5b84b; --danger:#ff6b6b; --danger-tx:#ff8f8f; --toast:#222228; --sombra:none;
+    color-scheme:dark;
+    --bg:#0e1116; --panel:#171b21; --panel2:#242a32; --line:#262c35; --line2:#414a56;
+    --text:#f1f4f7; --muted:#9aa4b1; --ph:#9aa4b1; --accent:#7ba2ff; --accent-bg:#3b6ae6; --accent-ink:#fff;
+    --ok:#3ecf8e; --warn:#f5b84b; --danger:#ff6b6b; --danger-tx:#ff8f8f; --toast:#242a32; --sombra:none;
   }
   /* o player é sempre escuro (igual YouTube/Vimeo), nos dois temas */
-  .playerbox{--panel:#141417; --panel2:#1b1b1f; --text:#ececf0; --muted:#a3a3ad; --line:#27272d; --line2:#3a3a42; --accent:#5b8cff; color:var(--text)}
+  .playerbox{--panel:#171b21; --panel2:#242a32; --text:#f1f4f7; --muted:#a9b2be; --line:#262c35; --line2:#414a56; --accent:#5b8cff; --warn:#f5b84b; color:var(--text)}
   .temabtn{width:36px;height:36px;padding:0;justify-content:center}
   .temabtn svg{width:18px;height:18px;flex:none}
   .temabtn{order:9;flex:none} /* no computador fica no fim da barra; no celular, na linha da marca */
   /* passo a passo curto pro cliente (some no modo editor e quando ele fecha) */
-  .dica{margin:10px 12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:13px;color:var(--text);display:flex;gap:10px;align-items:flex-start}
+  .dica{margin:0 12px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:13px;color:var(--text);display:flex;gap:10px;align-items:flex-start}
   .dica ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;flex:1}
   .dica b{font-weight:600}
   .dica button{background:none;border:0;padding:2px 4px;color:var(--muted);font-size:16px;line-height:1}
@@ -187,13 +227,13 @@
   [hidden]{display:none !important}
 
   /* ---------- topo ---------- */
-  .top{height:56px;display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .top{height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--bg)}
   .brand{font-weight:700;letter-spacing:.2px;white-space:nowrap}
   .sep{width:1px;height:20px;background:var(--line)}
-  .job{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+  .job{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
   h1.job{font-size:inherit;font-weight:inherit;line-height:inherit;margin:0} /* título da página pro leitor de tela, com a mesma cara */
   .job b{color:var(--text);font-weight:600}
-  .actions{display:flex;align-items:center;gap:8px}
+  .actions{display:flex;align-items:center;gap:8px;margin-left:auto}
   select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:none}
   .pill{font-size:12px;padding:5px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
   .pill.ok{color:var(--ok);border-color:rgba(62,207,142,.35);background:rgba(62,207,142,.08)}
@@ -204,15 +244,22 @@
   .btn:disabled{opacity:.5;cursor:default}
 
   /* ---------- layout ---------- */
-  .layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:calc(100vh - 56px)}
-  .stage{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 20px;gap:10px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px;padding:0 12px 12px;height:calc(100vh - 60px);height:calc(100dvh - 60px)}
+  body.sem-side .layout{grid-template-columns:minmax(0,1fr)}
+  body.sem-side .side{display:none}
+  .stage{display:flex;flex-direction:column;min-width:0;min-height:0;gap:10px}
   .banner{background:rgba(245,184,75,.08);border:1px solid rgba(245,184,75,.3);color:var(--warn);padding:8px 12px;border-radius:8px;font-size:13px;display:flex;justify-content:space-between;gap:10px;align-items:center}
   .banner button{background:none;border:0;color:var(--text);text-decoration:underline;padding:0}
-  .playerbox{flex:1;min-height:0;display:flex;flex-direction:column;background:#000;border-radius:10px;overflow:hidden}
+  .playerbox{flex:1;min-height:0;display:flex;flex-direction:column;background:#12161b;border-radius:14px;overflow:hidden}
   .player{position:relative;flex:1;min-height:0;background:#000;display:flex;align-items:center;justify-content:center}
   video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
   .bigplay{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;border:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;transition:opacity .15s}
-  .bigplay svg{width:28px;height:28px;margin-left:4px}
+  .bigplay svg{width:28px;height:28px;margin-left:4px;flex:none}
+  .bigplay span{display:none}
+  /* antes do 1º play: o botão já diz o que fazer */
+  .player.novo .bigplay{width:max-content;height:48px;padding:0 22px 0 16px;gap:8px;border-radius:12px;background:rgba(255,255,255,.95);color:#101318;font-weight:600}
+  .player.novo .bigplay svg{width:20px;height:20px;margin:0}
+  .player.novo .bigplay span{display:inline}
   .player.playing .bigplay{opacity:0;pointer-events:none}
   :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
@@ -224,18 +271,24 @@
   .spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:var(--accent);animation:giro .8s linear infinite}
   .player.buffering::after{content:'';position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;animation:giro .8s linear infinite;pointer-events:none;z-index:2}
 
-  .controls{display:flex;align-items:center;gap:12px;padding:10px 14px;background:#0a0a0b;border-top:1px solid #1a1a1e}
-  .icon{background:none;border:0;padding:4px;display:flex;opacity:.9}
-  .icon:hover{opacity:1}
+  /* barra de tempo na linha de cima, de ponta a ponta; botões embaixo */
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 14px 10px;background:#12161b}
+  .espaco{flex:1}
+  .icon[aria-pressed="true"]{color:var(--accent);opacity:1}
+  .icon{background:none;border:0;border-radius:8px;padding:8px;display:flex;opacity:.9}
+  .icon:hover{opacity:1;background:var(--panel2)}
+  #playBtn{background:var(--panel2);padding:8px 14px}
   .icon svg{width:20px;height:20px}
   .time{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted);white-space:nowrap}
-  .speed{background:none;border:1px solid #2b2b31;border-radius:6px;padding:2px 7px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);min-width:42px}
-  .speed:hover{color:var(--text);border-color:var(--line2)}
-  .icon.sm svg{width:16px;height:16px}
-  .copyadj{background:none;border:0;padding:0;font-size:12px;color:var(--accent);margin-left:8px}
+  .speed{background:none;border:0;border-radius:8px;padding:8px 9px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);min-width:42px}
+  .speed:hover{color:var(--text);background:var(--panel2)}
+  .icon.sm svg{width:17px;height:17px}
+  .copyadj{background:none;border:0;padding:0;font-size:12px;color:var(--accent)}
+  .edbar{display:none;gap:16px;padding:0 16px 10px}
+  body.ed .edbar{display:flex}
   .copyadj:hover{text-decoration:underline}
   @media (max-width:520px){.icon.sm{display:none}body.ed .icon.sm{display:flex}}
-  .bar{position:relative;flex:1;height:22px;cursor:pointer;touch-action:none}
+  .bar{position:relative;order:-1;flex:1 0 100%;height:22px;cursor:pointer;touch-action:none}
   .track{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:#2b2b31;border-radius:4px;overflow:hidden;transition:height .1s,margin .1s}
   .bar:hover .track{height:6px;margin-top:-3px}
   .buf{position:absolute;left:0;top:0;bottom:0;background:#3c3c44}
@@ -245,14 +298,25 @@
   .hoverlbl{position:absolute;bottom:24px;transform:translateX(-50%);font-size:11px;background:#000;border:1px solid var(--line);padding:2px 6px;border-radius:4px;pointer-events:none;white-space:nowrap}
 
   /* ---------- comentários ---------- */
-  .side{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
-  .side-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line);white-space:nowrap;flex-wrap:wrap;row-gap:6px}
-  .side-head strong{font-weight:600}
+  .side{background:var(--panel);border-radius:14px;box-shadow:var(--sombra);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .side-head{display:flex;align-items:center;gap:6px;padding:12px 10px 10px 16px;white-space:nowrap;flex-wrap:wrap;row-gap:4px}
+  .side-head strong{font-weight:600;font-size:15px}
+  .side-head .fim{margin-left:auto;display:flex;align-items:center}
+  .mini{width:34px;height:34px;border:0;border-radius:8px;background:none;display:inline-flex;align-items:center;justify-content:center;color:var(--text)}
+  .mini:hover,.mini[aria-pressed="true"]{background:var(--panel2)}
+  .mini svg{width:18px;height:18px}
+  .cbusca{padding:0 12px 10px}
+  .cbusca input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 11px;outline:none}
+  .cbusca input:focus{border-color:var(--accent)}
+  .cfiltros{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--line)}
+  .cfiltros select{margin-left:auto;background:none;border-color:transparent;font-size:13px;padding:6px 4px}
+  .cfiltros select option{background:var(--panel);color:var(--text)}
   .muted{color:var(--muted)}
   .small{font-size:12px}
-  .toggle{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+  .toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
   .list{flex:1;overflow:auto;padding:6px 10px}
-  .empty{color:var(--muted);text-align:center;padding:40px 16px;font-size:13px}
+  .empty{color:var(--muted);text-align:center;padding:48px 16px;font-size:13px}
+  .empty svg{display:block;width:34px;height:34px;margin:0 auto 10px;color:var(--text)}
   .c{padding:12px 8px;border-bottom:1px solid var(--line);border-radius:8px;transition:background .3s}
   .c.flash{background:rgba(91,140,255,.12)}
   .c.resolved{opacity:.5}
@@ -275,7 +339,7 @@
   .reply{padding:8px 0}
   .reply .c-text{margin-left:34px}
 
-  .composer{border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--panel)}
+  .composer{padding:2px 12px 10px;display:flex;flex-direction:column;gap:8px;background:var(--panel)}
   .composer input,.composer textarea,.modal input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;outline:none;resize:none}
   .composer input:focus,.composer textarea:focus,.modal input:focus{border-color:var(--accent)}
   .composer input::placeholder,.composer textarea::placeholder,.modal input::placeholder{color:var(--ph);opacity:1} /* contraste 4.5:1 sobre o fundo do campo */
@@ -293,6 +357,9 @@
   .modal-card h3{margin:0;font-size:16px}
   .modal-card p{margin:0;color:var(--muted)}
   .modal-actions{display:flex;justify-content:flex-end;gap:8px}
+  .teclas{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:0;align-items:center}
+  .teclas dd{margin:0;color:var(--muted)}
+  .teclas kbd{font:inherit;font-size:12px;font-weight:600;background:var(--panel2);border:1px solid var(--line2);border-radius:5px;padding:2px 7px}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--toast);border:1px solid var(--line);box-shadow:var(--sombra);padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:all .2s;z-index:30;display:flex;gap:12px;align-items:center}
   .toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
   .toast button{background:none;border:0;color:var(--accent);font-weight:600;padding:0}
@@ -310,21 +377,33 @@
   .gate-note{margin:2px 0 0;color:var(--muted);font-size:13px}
 
   /* ---------- celular ---------- */
-  @media (max-width:900px){
+  /* celular DEITADO: vídeo de um lado, comentários do outro (empilhado, o vídeo fixo cobria a tela inteira) */
+  @media (max-width:960px) and (orientation:landscape){.layout{grid-template-columns:minmax(0,1fr) minmax(250px,36%);gap:8px;padding:0 8px 8px}}
+  @media (max-height:500px) and (orientation:landscape){
+    .top{height:52px}.layout{height:calc(100vh - 52px);height:calc(100dvh - 52px)}
+    .dica,.side-head .muted{display:none}
+    .side-head{padding:6px 6px 4px 12px}
+    .composer{padding-bottom:6px}.composer textarea{height:42px}
+    .controls{padding:4px 8px 6px}
+    #keysBtn,#loopBtn{display:none}
+    .side{overflow:auto}.list{overflow:visible;flex:none}
+  }
+  @media (max-width:900px) and (orientation:portrait),(max-width:560px){
     .top{height:auto;flex-wrap:wrap;padding:12px 14px;gap:10px}
+    .so-pc{display:none !important}
     .sep{display:none}
     .temabtn{order:0;margin-left:auto}
-    .job{flex-basis:100%;order:3}
-    .actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+    .job{flex:1 0 100%;max-width:100%;order:3}
+    .actions{order:4;margin-left:0;flex-wrap:wrap;min-width:0}
     .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-    .layout{display:block;height:auto}
-    .stage{padding:10px}
+    .layout{display:block;height:auto;padding:0}
+    body.sem-side .side{display:flex}
     .playerbox{flex:none}
     .player{flex:none}
     video{height:auto;max-height:72vh}
-    .side{border-left:0;border-top:1px solid var(--line)}
+    .side{border-radius:0;box-shadow:none;border-top:1px solid var(--line);overflow:visible}
     .list{overflow:visible}
-    .composer{position:sticky;bottom:0}
+    .composer{position:sticky;bottom:0;order:9;border-top:1px solid var(--line)}
     /* 16px nos campos: com menos que isso o iPhone dá zoom sozinho ao tocar e desloca a tela */
     input,textarea,select{font-size:16px}
     /* caixa de comentário mais baixa: sobra mais tela pra ler os comentários */
@@ -338,19 +417,30 @@
     /* Reel vertical: não ocupa a tela inteira, os controles continuam à vista */
     .player.vertical video{max-height:58vh}
   }
-  @media (max-width:640px){
+  @media (max-width:640px) and (orientation:portrait),(max-width:560px){
     /* barra de progresso numa linha só dela (antes ficava com ~150px, impossível de arrastar) */
-    .controls{flex-wrap:wrap;row-gap:2px;padding:6px 12px 8px;gap:8px}
-    .bar{order:-1;flex:1 0 100%;height:32px}
-    .time{margin-right:auto}
+    .controls{gap:2px 6px;padding:6px 10px 8px}
+    .bar{height:32px}
   }
   /* dedo: alvos de toque maiores */
   @media (pointer:coarse){
+    input,textarea,select{font-size:16px} /* também no celular deitado, que passa dos 900px */
+    .btn,.top select{min-height:42px}
+    .temabtn{width:42px;height:42px}
+    .toggle{min-height:42px}
+    .cfiltros select{min-height:42px;font-size:16px;max-width:55%}
+    .tc{padding:9px 12px;margin:4px 0 2px 34px;font-size:13px}
+    .whoami{overflow:visible}
+    .whoami button{padding:12px 6px;margin:-12px 0;font-size:13px}
+    .dica button{min-width:40px;min-height:40px;margin:-8px -8px 0 0}
+    #speedBtn,#qualBtn{min-height:42px}
+    .c-actions button{min-height:42px}
     /* textos secundários um pouco maiores no celular (12px cansa a vista de quem não está acostumado) */
     .muted,.small,.whoami,.toggle,.c-actions button,.pill{font-size:13px}
     .modal .btn{padding:11px 16px}
-    .icon{padding:10px}
-    .speed{padding:8px 10px;min-width:48px}
+    .icon,#playBtn{padding:10px}
+    .mini{width:42px;height:42px}
+    .speed{padding:11px 10px;min-width:48px}
     .c-actions{gap:10px}
     .c-actions button{padding:10px 6px}
     .copyadj{padding:10px 4px}
@@ -366,9 +456,11 @@
     <button id="temaBtn" class="btn temabtn" type="button" aria-label="Usar tema escuro" title="Tema claro / escuro"></button>
     <div class="sep"></div>
     <h1 class="job" id="job">Carregando…</h1>
+    <select id="versionSel" hidden aria-label="Versão"></select>
     <div class="actions">
-      <select id="versionSel" hidden aria-label="Versão"></select>
       <span id="statusPill" class="pill" hidden></span>
+      <button id="sideBtn" class="mini so-pc" type="button" aria-pressed="true" aria-label="Mostrar ou esconder os comentários" title="Comentários"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12.5h5"/></svg></button>
+      <button id="linkBtn" class="btn" type="button" hidden>Copiar link</button>
       <a id="downloadBtn" class="btn" target="_blank" rel="noopener" hidden>Baixar</a>
       <button id="approveBtn" class="btn primary" hidden>Aprovar versão</button>
     </div>
@@ -378,25 +470,28 @@
     <section class="stage">
       <div id="oldBanner" class="banner" hidden></div>
       <div class="playerbox" id="playerbox">
-        <div class="player" id="player">
+        <div class="player novo" id="player">
           <video id="video" playsinline preload="metadata" controlslist="nodownload noplaybackrate" disablepictureinpicture></video>
           <button class="bigplay" id="bigPlay" aria-label="Reproduzir"></button>
           <div class="overlay" id="overlay">Carregando…</div>
         </div>
         <div class="controls">
           <button class="icon" id="playBtn" aria-label="Reproduzir"></button>
+          <button class="icon sm" id="prevFrame" title="Frame anterior ( , )" aria-label="Frame anterior"></button>
+          <button class="icon sm" id="nextFrame" title="Próximo frame ( . )" aria-label="Próximo frame"></button>
+          <button class="icon so-pc" id="loopBtn" title="Repetir o vídeo" aria-label="Repetir o vídeo" aria-pressed="false"></button>
           <span class="time" id="timeLbl">00:00 / 00:00</span>
+          <span class="espaco"></span>
           <!-- barra de tempo também pelo teclado (setas: 5 s; Home/End: início/fim) e anunciada pelo leitor de tela -->
           <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Posição no vídeo" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="00:00 de 00:00">
             <div class="track"><div class="buf" id="buf"></div><div class="prog" id="prog"></div></div>
             <div id="markers"></div>
             <div class="hoverlbl" id="hoverLbl" hidden></div>
           </div>
-          <button class="icon sm" id="prevFrame" title="Frame anterior ( , )" aria-label="Frame anterior"></button>
-          <button class="icon sm" id="nextFrame" title="Próximo frame ( . )" aria-label="Próximo frame"></button>
           <button class="speed" id="qualBtn" title="Qualidade do vídeo" hidden>720p</button>
           <button class="speed" id="speedBtn" title="Velocidade">1x</button>
           <button class="icon" id="muteBtn" aria-label="Tirar o som"></button>
+          <button class="icon so-pc" id="keysBtn" title="Atalhos do teclado" aria-label="Atalhos do teclado"></button>
           <button class="icon" id="fsBtn" aria-label="Tela cheia"></button>
         </div>
       </div>
@@ -405,19 +500,24 @@
     <aside class="side">
       <div class="side-head">
         <strong>Comentários</strong><span class="muted small" id="count"></span>
+        <span class="fim">
+          <button class="mini" id="buscaBtn" type="button" aria-label="Buscar nos comentários" aria-pressed="false" title="Buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+          <button class="mini so-pc" id="sideX" type="button" aria-label="Fechar os comentários" title="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </span>
+      </div>
+      <div class="cbusca" id="cBuscaBox" hidden><input id="cBusca" type="search" placeholder="Buscar por texto ou nome" aria-label="Buscar nos comentários" autocomplete="off"></div>
+      <div class="edbar">
         <button class="copyadj" id="copyAdj" type="button" hidden>Copiar ajustes</button>
         <button class="copyadj" id="exportBtn" type="button" hidden>Exportar</button>
-        <label class="toggle"><input type="checkbox" id="showResolved"> resolvidos</label>
       </div>
       <div class="dica" id="dica" hidden>
         <ol>
           <li>Dê o <b>play</b> e assista ao vídeo.</li>
-          <li>Quer mudar algo? <b>Pause</b> naquele ponto e escreva aqui embaixo. O tempo vai junto.</li>
+          <li>Quer mudar algo? <b>Pause</b> naquele ponto e escreva no campo de comentário. O tempo vai junto.</li>
           <li>Ficou tudo certo? Clique em <b>Aprovar versão</b>, lá em cima.</li>
         </ol>
         <button type="button" id="dicaX" aria-label="Fechar o passo a passo">✕</button>
       </div>
-      <div class="list" id="list"></div>
       <form class="composer" id="composer" autocomplete="off" onsubmit="return false">
         <div class="reply-info" id="replyInfo" hidden><span id="replyTxt"></span><button type="button" id="cancelReply">✕</button></div>
         <input id="nameInput" placeholder="Seu nome" maxlength="60" hidden>
@@ -429,6 +529,13 @@
         </div>
       </form>
       <div class="locked" id="locked" hidden>Versão anterior. Os comentários ficam só pra consulta.</div>
+      <div class="cfiltros">
+        <label class="toggle"><input type="checkbox" id="showResolved"> Mostrar resolvidos</label>
+        <select id="ordemSel" aria-label="Ordem dos comentários">
+          <option value="tempo">Pelo tempo do vídeo</option><option value="novos">Mais novos</option><option value="antigos">Mais antigos</option>
+        </select>
+      </div>
+      <div class="list" id="list"></div>
     </aside>
   </main>
 
@@ -466,6 +573,18 @@
         <button class="btn primary" id="loginOk" type="submit">Entrar</button>
       </div>
     </form>
+  </div>
+  <div class="modal" id="keysModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="keysTit">
+      <h3 id="keysTit">Atalhos do teclado</h3>
+      <dl class="teclas">
+        <dt><kbd>Espaço</kbd></dt><dd>tocar ou pausar</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>voltar ou avançar 5 segundos</dd>
+        <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>um quadro pra trás ou pra frente</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>enviar o comentário</dd>
+      </dl>
+      <div class="modal-actions"><button class="btn primary" id="keysOk" type="button">Fechar</button></div>
+    </div>
   </div>
   <div class="modal" id="expModal" hidden>
     <div class="modal-card">
@@ -522,12 +641,15 @@
     const escuro = t === 'escuro';
     if (escuro) document.documentElement.dataset.tema = 'escuro'; else delete document.documentElement.dataset.tema;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = escuro ? '#0d0d0f' : '#f6f7f9';
+    if (meta) meta.content = escuro ? '#0e1116' : '#f6f7f9';
     // mostra o tema pra onde o botão LEVA
     $('temaBtn').innerHTML = escuro ? SOL : LUA;
     $('temaBtn').setAttribute('aria-label', escuro ? 'Usar tema claro' : 'Usar tema escuro');
   }
   aplicarTema(document.documentElement.dataset.tema);
+  // editor: escuro por padrão, igual ao painel de onde ele veio. O cliente continua no claro.
+  const temaDoEditor = () => { try { if (!localStorage.getItem('rv_tema')) aplicarTema('escuro'); } catch (e) { /* sem armazenamento */ } };
+  if (EDITOR_KEY) temaDoEditor();
   // passo a passo: aparece até a pessoa fechar (lembrado em rv_dica)
   try { $('dica').hidden = localStorage.getItem('rv_dica') === '1'; } catch (e) { $('dica').hidden = false; }
   $('dicaX').addEventListener('click', () => {
@@ -546,6 +668,8 @@
     mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>',
     prev: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="2.5" height="14" rx="1"/><path d="M19 6.2v11.6a.8.8 0 0 1-1.2.7L9.5 12.7a.8.8 0 0 1 0-1.4l8.3-5.8a.8.8 0 0 1 1.2.7z"/></svg>',
     next: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="16.5" y="5" width="2.5" height="14" rx="1"/><path d="M5 6.2v11.6a.8.8 0 0 0 1.2.7l8.3-5.8a.8.8 0 0 0 0-1.4L6.2 5.5A.8.8 0 0 0 5 6.2z"/></svg>',
+    loop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/></svg>',
+    keys: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v.01M11 10v.01M15 10v.01M17 14v.01M7 14v.01M10.500 14h3"/></svg>',
     fs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',
   };
 
@@ -556,7 +680,7 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { mem[k] = v; } },
   };
 
-  const state = { data: null, idx: -1, replyTo: '', showResolved: false };
+  const state = { data: null, idx: -1, replyTo: '', showResolved: false, busca: '', ordem: 'tempo' };
 
   // ---------- apagar o próprio comentário ----------
   // Cada navegador tem uma chave secreta (só o hash dela vai pro servidor) e lembra os ids que escreveu.
@@ -786,16 +910,23 @@
   }
 
   // ---------- comentários ----------
+  const BALAO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12.5h5"/></svg>';
+  const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const porData = (a, b) => a.createdAt.localeCompare(b.createdAt);
+  const ORDENS = { tempo: (a, b) => a.time - b.time || porData(a, b), novos: (a, b) => porData(b, a), antigos: porData };
   function renderComments() {
     const d = state.data, v = cur(), list = $('list');
     if (!v) { list.innerHTML = '<div class="empty">Nenhum comentário ainda.</div>'; $('count').textContent = ''; return; }
     const all = d.comments.filter((c) => c.fileId === v.fileId);
-    const tops = all.filter((c) => !c.parentId).sort((a, b) => a.time - b.time || a.createdAt.localeCompare(b.createdAt));
+    const tops = all.filter((c) => !c.parentId).sort(ORDENS[state.ordem]);
     const open = tops.filter((c) => !c.resolved).length;
     $('count').textContent = tops.length ? `· ${open} em aberto` : '';
-    const visible = tops.filter((c) => state.showResolved || !c.resolved);
+    const q = semAcento(state.busca.trim());
+    // a busca olha o comentário e as respostas dele, e acha também os resolvidos
+    const acha = (c) => semAcento(c.text + ' ' + c.author).includes(q);
+    const visible = tops.filter((c) => (q ? acha(c) || all.some((r) => r.parentId === c.id && acha(r)) : state.showResolved || !c.resolved));
     if (!visible.length) {
-      list.innerHTML = `<div class="empty">${tops.length ? 'Tudo resolvido por aqui. ✓' : (isLatest() ? 'Nenhum comentário ainda.<br>Pause o vídeo e escreva aqui embaixo. O tempo vai junto.' : 'Sem comentários nessa versão.')}</div>`;
+      list.innerHTML = `<div class="empty">${BALAO}${q ? 'Nenhum comentário com esse texto.' : tops.length ? 'Tudo resolvido por aqui. ✓' : (isLatest() ? 'Nenhum comentário ainda.<br>Pause o vídeo e escreva no campo de comentário. O tempo vai junto.' : 'Sem comentários nessa versão.')}</div>`;
       return;
     }
     const ro = !isLatest();
@@ -859,11 +990,36 @@
   });
 
   function flash(id) {
+    // o comentário pode estar fora da tela por causa da busca ou do painel fechado
+    if (state.busca) { state.busca = ''; $('cBusca').value = ''; renderComments(); }
+    mostrarLado(true);
     const el = document.querySelector(`.c[data-id="${CSS.escape(id)}"]`);
     if (!el) return;
     el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200);
   }
+
+  // painel de comentários: abrir e fechar (no computador), buscar e ordenar
+  function mostrarLado(sim) {
+    document.body.classList.toggle('sem-side', !sim);
+    $('sideBtn').setAttribute('aria-pressed', String(sim));
+  }
+  $('sideBtn').onclick = () => mostrarLado(document.body.classList.contains('sem-side'));
+  $('sideX').onclick = () => { mostrarLado(false); $('sideBtn').focus(); };
+  $('buscaBtn').onclick = () => {
+    const abrir = $('cBuscaBox').hidden;
+    $('cBuscaBox').hidden = !abrir;
+    $('buscaBtn').setAttribute('aria-pressed', String(abrir));
+    if (abrir) $('cBusca').focus(); else if (state.busca) { state.busca = ''; $('cBusca').value = ''; renderComments(); }
+  };
+  $('cBusca').addEventListener('input', (e) => { state.busca = e.target.value; renderComments(); });
+  $('ordemSel').addEventListener('change', (e) => { state.ordem = e.target.value; renderComments(); });
+  // copiar o link: só na página rápida, onde o endereço da barra É o link do cliente (na moldura do Google não é)
+  if (new URLSearchParams(location.search).get('r') === CODE) $('linkBtn').hidden = false;
+  $('linkBtn').onclick = async () => {
+    const url = location.origin + location.pathname + '?r=' + CODE;
+    try { await navigator.clipboard.writeText(url); toast('Link copiado ✓'); } catch (e) { toast(url); }
+  };
 
   $('showResolved').addEventListener('change', (e) => { state.showResolved = e.target.checked; renderComments(); });
 
@@ -878,7 +1034,7 @@
     else if (name) $('whoami').innerHTML = `como <b>${esc(name)}</b> · <button type="button" id="changeName">trocar</button>`;
     else $('whoami').textContent = '';
     const lo = $('logout');
-    if (lo) lo.onclick = () => { store.set('rv_ed', ''); location.reload(); };
+    if (lo) lo.onclick = () => { store.set('rv_ed', ''); store.set('rv_painel', ''); location.reload(); };
     const cn = $('changeName');
     if (cn) cn.onclick = () => { store.set('rv_name', ''); $('gateName').value = ''; renderComposer(); openGate(); };
     updateChip();
@@ -971,7 +1127,7 @@
   };
 
   // ---------- player ----------
-  $('bigPlay').innerHTML = ICON.play;
+  $('bigPlay').innerHTML = ICON.play + '<span>' + (EDITOR_KEY ? 'Assistir' : 'Assista e comente') + '</span>';
   $('muteBtn').innerHTML = ICON.vol;
   $('fsBtn').innerHTML = ICON.fs;
   $('playBtn').innerHTML = ICON.play;
@@ -983,7 +1139,7 @@
   video.addEventListener('click', togglePlay);
   $('playBtn').onclick = togglePlay;
   // o nome do botão acompanha o estado (o leitor de tela diz "Pausar" quando está tocando)
-  video.addEventListener('play', () => { $('playBtn').innerHTML = ICON.pause; $('playBtn').setAttribute('aria-label', 'Pausar'); $('player').classList.add('playing'); });
+  video.addEventListener('play', () => { $('playBtn').innerHTML = ICON.pause; $('playBtn').setAttribute('aria-label', 'Pausar'); $('player').classList.remove('novo'); $('player').classList.add('playing'); });
   video.addEventListener('pause', () => { $('playBtn').innerHTML = ICON.play; $('playBtn').setAttribute('aria-label', 'Reproduzir'); $('player').classList.remove('playing'); updateChip(); });
   video.addEventListener('loadedmetadata', () => {
     clearTimeout(loadTimer); clearTimeout(hintTimer);
@@ -1111,6 +1267,12 @@
       else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
     } catch (e) {}
   };
+
+  $('loopBtn').innerHTML = ICON.loop;
+  $('loopBtn').onclick = () => { video.loop = !video.loop; $('loopBtn').setAttribute('aria-pressed', String(video.loop)); };
+  $('keysBtn').innerHTML = ICON.keys;
+  $('keysBtn').onclick = () => { $('keysModal').hidden = false; $('keysOk').focus(); };
+  $('keysOk').onclick = () => { $('keysModal').hidden = true; $('keysBtn').focus(); };
 
   // ---------- revisão fina: frame a frame, velocidade, fps ----------
   $('prevFrame').innerHTML = ICON.prev;
@@ -1472,8 +1634,8 @@
 
   // atalhos: espaço = play/pause, ← → = 5s, , . = frame a frame
   document.addEventListener('keydown', (e) => {
-    const modalAberto = !$('modal').hidden || !$('expModal').hidden || !$('loginModal').hidden || !$('gate').hidden;
-    if (e.key === 'Escape' && modalAberto && $('gate').hidden) { $('modal').hidden = true; $('expModal').hidden = true; $('loginModal').hidden = true; return; }
+    const modalAberto = !$('modal').hidden || !$('expModal').hidden || !$('loginModal').hidden || !$('keysModal').hidden || !$('gate').hidden;
+    if (e.key === 'Escape' && modalAberto && $('gate').hidden) { $('modal').hidden = true; $('expModal').hidden = true; $('loginModal').hidden = true; $('keysModal').hidden = true; return; }
     if (modalAberto) return; // com janela aberta, Espaço/Enter/setas são da janela, não do player
     const a = document.activeElement;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return;
@@ -1514,6 +1676,7 @@
 
   // ---------- login do editor (só quando a senha está ativa e o link tem ?editor=1) ----------
   function applyEditor() {
+    temaDoEditor();
     document.body.classList.add('ed');
     $('copyAdj').hidden = false; $('exportBtn').hidden = false;
     if (state.data) { renderComposer(); renderComments(); renderMarkers(); updateTime(); }
