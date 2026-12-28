@@ -291,6 +291,17 @@
   #desBtn{padding:7px 11px}
   #desBtn svg{width:17px;height:17px;flex:none}
   #desBtn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+  /* ---------- reserva: o vídeo tocando no player do Google ---------- */
+  .gplayer{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;z-index:2}
+  .rbar{display:none;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 14px;background:#12161b;font-size:13px;line-height:1.4}
+  .rbar span{flex:1 1 220px}
+  .rbar button{min-height:40px;border:0;border-radius:8px;background:var(--panel2);color:var(--text);padding:0 14px;font-weight:500}
+  .playerbox.reserva .rbar{display:flex}
+  .playerbox.reserva .controls,.playerbox.reserva .bigplay,.playerbox.reserva .tela{display:none}
+  .tempo{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:500}
+  .na-reserva .so-normal{display:none}
+  .composer .tempo input{width:84px;flex:none;min-height:40px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);color:var(--text);text-align:center;font-variant-numeric:tabular-nums;font-size:16px;padding:0 6px}
+  .tempo[hidden]{display:none}
   .tc svg{width:13px;height:13px;vertical-align:-2px;margin:0 3px 0 6px}
   .controls{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 14px 10px;background:#12161b}
   .espaco{flex:1}
@@ -441,6 +452,9 @@
     .composer textarea{min-height:0;height:48px}
     /* Reel vertical: não ocupa a tela inteira, os controles continuam à vista */
     .player.vertical video{max-height:58vh}
+    /* na reserva não há vídeo nosso pra dar a altura */
+    .playerbox.reserva .player{aspect-ratio:16/9}
+    .playerbox.reserva .player.vertical{aspect-ratio:auto;height:58vh}
   }
   @media (max-width:640px) and (orientation:portrait),(max-width:560px){
     /* barra de progresso numa linha só dela (antes ficava com ~150px, impossível de arrastar) */
@@ -511,6 +525,7 @@
           <button type="button" id="desLimpar">Limpar</button>
           <button type="button" id="desOk">Pronto</button>
         </div>
+        <div class="rbar"><span>O vídeo abriu pelo player do Google. Para comentar, escreva o tempo que aparece nele.</span><button type="button" id="rVoltar">Usar o player normal</button></div>
         <div class="controls">
           <button class="icon" id="playBtn" aria-label="Reproduzir"></button>
           <button class="icon sm" id="prevFrame" title="Frame anterior ( , )" aria-label="Frame anterior"></button>
@@ -549,7 +564,7 @@
       <div class="dica" id="dica" hidden>
         <ol>
           <li>Dê o <b>play</b> e assista ao vídeo.</li>
-          <li>Quer mudar algo? <b>Pause</b> naquele ponto e escreva no campo de comentário. Se quiser mostrar onde é, toque em <b>Desenhar</b> e circule na imagem.</li>
+          <li>Quer mudar algo? <b>Pause</b> naquele ponto e escreva no campo de comentário. <span class="so-normal">Se quiser mostrar onde é, toque em <b>Desenhar</b> e circule na imagem.</span></li>
           <li>Ficou tudo certo? Clique em <b>Aprovar versão</b>, lá em cima.</li>
         </ol>
         <button type="button" id="dicaX" aria-label="Fechar o passo a passo">✕</button>
@@ -560,6 +575,7 @@
         <textarea id="text" rows="2" maxlength="2000" placeholder="Deixe um comentário…"></textarea>
         <div class="composer-foot">
           <span class="chip" id="timeChip">00:00</span>
+          <label class="tempo" id="timeBox" hidden>Tempo <input id="timeIn" inputmode="numeric" placeholder="00:00" maxlength="7" aria-label="Tempo do vídeo em minutos e segundos"></label>
           <span class="whoami" id="whoami"></span>
           <button class="btn" id="desBtn" type="button" aria-pressed="false" title="Desenhar no vídeo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 3L8 18.500z"/></svg><span id="desTxt">Desenhar</span></button>
           <button class="btn primary" id="sendBtn" type="submit">Enviar</button>
@@ -859,16 +875,17 @@
     renderVersions(); renderStatus(); renderComments(); renderMarkers(); renderComposer();
   }
 
-  // ---------- carregar o vídeo (com plano B, tempo limite e "tentar de novo") ----------
-  let loadTimer = 0, hintTimer = 0, srcTry = 0, curSrc = null, resume = null;
+  // ---------- carregar o vídeo (com reserva no player do Google, tempo limite e "tentar de novo") ----------
+  let loadTimer = 0, hintTimer = 0, curSrc = null, resume = null, recebendo = false;
   const mb = (v) => { const s = (curSrc && curSrc.size) || v.size; return s ? Math.round(s / 1048576) : 0; };
   const conexaoFraca = () => {
     const cx = navigator.connection;
     return !!cx && (cx.saveData === true || /(^|-)(2g|3g)$/.test(String(cx.effectiveType || '')));
   };
+  const original = (v) => ({ url: v.url, size: v.size, preload: v.preload, h: 0 });
   // Escolhe qual arquivo tocar: a cópia leve (720p, ou 480p em conexão fraca) ou o original
   function pick(v) {
-    const orig = { url: v.url, alt: v.alt, size: v.size, preload: v.preload, h: 0 };
+    const orig = original(v);
     const q = (v.q || []).filter((x) => x.url);
     if (!q.length) return orig;
     const want = store.get('rv_q');
@@ -893,7 +910,7 @@
       if (t && !$('overlay').hidden) t.textContent = mb(v) > 150 ? `Arquivo grande (${mb(v)} MB), pode demorar um pouco…` : 'Ainda carregando…';
     }, 4000);
   }
-  function loadVideo(v) { srcTry = 0; curSrc = pick(v); renderQual(); startSrc(v, curSrc.url); }
+  function loadVideo(v) { sairReserva(); curSrc = pick(v); renderQual(); startSrc(v, curSrc.url); }
   function startSrc(v, url) {
     showLoading(v);
     // conexão ruim ou "economizar dados" ligado: não baixa o vídeo inteiro de antemão
@@ -902,15 +919,30 @@
     video.src = url;
     video.load();
     clearTimeout(loadTimer);
-    // se o navegador não leu nem o início do arquivo a tempo, troca pro plano B
-    loadTimer = setTimeout(() => { if (video.readyState < 1 && cur() === v) failSrc(v, 'sem resposta a tempo'); }, srcTry === 0 && curSrc.alt ? 8000 : 30000);
+    recebendo = false;
+    let extra = true;
+    // se o navegador não leu nem o início do arquivo a tempo, passa pra reserva
+    const vencer = () => {
+      if (reserva || video.readyState >= 1 || cur() !== v) return;
+      if (document.hidden) { loadTimer = setTimeout(vencer, 12000); return; } // aba de fundo: o navegador segura o vídeo de propósito
+      if (recebendo && extra) { extra = false; loadTimer = setTimeout(vencer, 18000); return; } // internet lenta, mas está chegando
+      failSrc(v, 'sem resposta a tempo', true);
+    };
+    loadTimer = setTimeout(vencer, 12000);
   }
-  function failSrc(v, why) {
+  video.addEventListener('progress', () => { recebendo = true; });
+  function failSrc(v, why, demorou) {
     clearTimeout(loadTimer); clearTimeout(hintTimer);
-    report('video', why, `${v.name} ${curSrc.h ? curSrc.h + 'p ' : ''}${mb(v)}MB tentativa=${srcTry}`);
-    if (srcTry === 0 && curSrc.alt) { srcTry = 1; startSrc(v, curSrc.alt); return; }
+    report('video', why, `${v.name} ${curSrc.h ? curSrc.h + 'p ' : ''}${mb(v)}MB`);
     // a cópia leve não abriu: volta pro arquivo original (sem lembrar disso pra próxima vez)
-    if (curSrc.h) { srcTry = 0; curSrc = { url: v.url, alt: v.alt, size: v.size, preload: v.preload, h: 0 }; renderQual(); startSrc(v, curSrc.url); return; }
+    // (se foi por demora, o original, que é maior, só pioraria: vai direto pra reserva)
+    if (curSrc.h && !demorou) { curSrc = original(v); renderQual(); startSrc(v, curSrc.url); return; }
+    if (navigator.onLine !== false) { abrirReserva(v); return; }
+    semVideo(v);
+  }
+  function semVideo(v) {
+    clearTimeout(loadTimer); clearTimeout(hintTimer);
+    sairReserva();
     $('overlay').hidden = false;
     $('overlay').innerHTML = (EDITOR_KEY
       ? 'Não deu pra carregar o vídeo.<br><span class="small">Confira se é MP4/H.264 e se a API_KEY está configurada (LEIA-ME, passo 5).</span>'
@@ -918,6 +950,69 @@
       '<button class="btn" id="retryVideo" type="button">Tentar de novo</button>';
     $('retryVideo').onclick = () => loadVideo(v);
   }
+
+  // ---------- reserva: o player do próprio Google ----------
+  // O Google não deixa o nosso <video> tocar o arquivo por outro endereço (recusa com 403 desde 12/2026), mas deixa
+  // embutir o player do Drive. Ele não conta em que segundo está: por isso o cliente digita o tempo do comentário.
+  // O sandbox sem "allow-popups" trava o botão que abriria o arquivo no Drive.
+  const PLAYER_GOOGLE = 'https://drive.google.com/file/d/';
+  let reserva = false, quadro = null;
+  function abrirReserva(v) {
+    const t = resume ? resume.t : 0;
+    resume = null; reserva = true;
+    report('video', 'abriu no player do Google', v.name);
+    video.removeAttribute('src'); video.load();
+    sairDesenho();
+    $('player').classList.remove('buffering');
+    $('playerbox').classList.add('reserva'); document.body.classList.add('na-reserva');
+    if (v.poster) { // sem o vídeo, a miniatura diz se é em pé ou deitado
+      const im = new Image();
+      im.onload = () => { if (reserva && cur() === v) $('player').classList.toggle('vertical', im.naturalHeight > im.naturalWidth); };
+      im.src = v.poster;
+    }
+    quadroGoogle(v, t); updateChip();
+  }
+  function quadroGoogle(v, t) {
+    tirarQuadro(); // quadro novo a cada pulo: trocar o endereço do mesmo quadro sujaria o botão Voltar
+    showLoading(v);
+    const f = quadro = document.createElement('iframe');
+    f.id = 'gplayer'; f.className = 'gplayer'; f.title = 'Vídeo no player do Google';
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+    f.allow = 'autoplay; fullscreen'; f.allowFullscreen = true;
+    f.src = PLAYER_GOOGLE + encodeURIComponent(v.fileId) + '/preview' + (t >= 1 ? '?t=' + Math.floor(t) : '');
+    f.onload = () => { clearTimeout(loadTimer); clearTimeout(hintTimer); $('overlay').hidden = true; };
+    clearTimeout(loadTimer);
+    loadTimer = setTimeout(() => { if (reserva) semVideo(v); }, 25000);
+    $('player').appendChild(f);
+  }
+  function tirarQuadro() { if (quadro) quadro.remove(); quadro = null; }
+  function sairReserva() {
+    if (!reserva) return;
+    reserva = false;
+    tirarQuadro();
+    $('playerbox').classList.remove('reserva'); document.body.classList.remove('na-reserva');
+    updateChip();
+  }
+  $('rVoltar').onclick = () => {
+    const t = tempoDigitado();
+    if (t) resume = { t, play: false };
+    loadVideo(cur());
+  };
+  // Tempo digitado: só os números contam e entram pela direita, como em maquininha (130 vira 01:30)
+  function tempoDigitado() {
+    const d = $('timeIn').value.replace(/[^0-9]/g, '');
+    return d ? Number(d.slice(0, -4)) * 3600 + Number(d.slice(-4, -2)) * 60 + Number(d.slice(-2)) : null;
+  }
+  $('timeIn').addEventListener('input', (e) => {
+    const d = $('timeIn').value.replace(/[^0-9]/g, ''), n = String(Number(d)).slice(0, 6);
+    const apagou = String(e.inputType || '').indexOf('delete') === 0;
+    if (!d || (apagou && n === '0')) { $('timeIn').value = ''; return; }
+    const p = n.padStart(4, '0');
+    $('timeIn').value = (p.length > 4 ? p.slice(0, -4) + ':' : '') + p.slice(-4, -2) + ':' + p.slice(-2);
+  });
+  $('timeIn').addEventListener('focus', () => $('timeIn').select());
+  $('timeIn').addEventListener('blur', () => { const t = tempoDigitado(); if (t !== null) $('timeIn').value = fmt(t); }); // 00:90 vira 01:30
+  $('timeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('text').focus(); } });
 
   // ---------- topo ----------
   function renderVersions() {
@@ -999,6 +1094,14 @@
 
   $('list').addEventListener('click', async (e) => {
     const tcBtn = e.target.closest('.tc');
+    if (tcBtn && reserva) {
+      const c = state.data.comments.find((x) => x.id === tcBtn.dataset.id), t = Number(tcBtn.dataset.t);
+      $('timeIn').value = fmt(t);
+      quadroGoogle(cur(), t);
+      $('playerbox').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (c && c.draw) toast('O desenho só aparece no player normal.');
+      return;
+    }
     if (tcBtn) { video.pause(); seek(Number(tcBtn.dataset.t)); verDesenho(tcBtn.dataset.id); return; }
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
@@ -1082,7 +1185,10 @@
     updateChip();
   }
   function updateChip() {
-    $('desBtn').hidden = !!state.replyTo;
+    const digitar = reserva && !state.replyTo && !rascunho;
+    $('desBtn').hidden = !!state.replyTo || reserva;
+    $('timeBox').hidden = !digitar; $('timeChip').hidden = digitar;
+    if (digitar) { $('text').placeholder = 'Escreva seu comentário…'; return; }
     if (state.replyTo) {
       const p = state.data.comments.find((c) => c.id === state.replyTo);
       $('timeChip').textContent = p ? tc(p.time) : '';
@@ -1221,6 +1327,8 @@
     const des = parentId ? null : rascunho; // resposta não leva desenho (o rascunho fica guardado)
     const digitado = $('text').value.trim(), text = digitado || (des ? 'Veja o desenho.' : '');
     if (!text) { $('text').focus(); return; }
+    const naMao = reserva && !parentId && !des, tempo = naMao ? tempoDigitado() : video.currentTime;
+    if (tempo === null) { $('timeIn').focus(); toast('Escreva o tempo que aparece no player (ex.: 01:30).'); return; }
     let name = myName();
     if (!name) {
       name = $('nameInput').value.trim();
@@ -1231,13 +1339,14 @@
     const parent = parentId && state.data.comments.find((c) => c.id === parentId);
     // Otimista: aparece na hora; o servidor confirma em segundo plano.
     const temp = {
-      id: 'tmp-' + Date.now(), fileId: v.fileId, time: parent ? parent.time : des ? des.time : video.currentTime,
+      id: 'tmp-' + Date.now(), fileId: v.fileId, time: parent ? parent.time : des ? des.time : tempo,
       text, author: EDITOR_KEY ? OWNER_NAME : name, isOwner: !!EDITOR_KEY,
       parentId, resolved: false, createdAt: new Date().toISOString(), pending: true,
     };
     if (des) { temp.draw = gravarDesenho(des.l); rascunho = null; }
     state.data.comments.push(temp);
     $('text').value = '';
+    if (naMao) $('timeIn').value = '';
     clearReply(); renderComposer(); renderComments(); renderMarkers();
     if (des) verDesenho(temp.id);
     flash(parentId || temp.id);
@@ -1255,6 +1364,7 @@
       state.data.comments = state.data.comments.filter((c) => c !== temp);
       if (!$('text').value) $('text').value = digitado; // devolve o texto (e o desenho) pra não perder
       if (des && !rascunho) rascunho = des;
+      if (naMao && !$('timeIn').value) $('timeIn').value = fmt(tempo);
       toast(errMsg(err));
     }
     renderComments(); renderMarkers(); pintarDesenho(); updateChip();
@@ -1295,7 +1405,7 @@
   $('fsBtn').innerHTML = ICON.fs;
   $('playBtn').innerHTML = ICON.play;
 
-  function togglePlay() { if (video.paused) video.play().catch(() => {}); else video.pause(); }
+  function togglePlay() { if (reserva) return; if (video.paused) video.play().catch(() => {}); else video.pause(); }
   function seek(t) { if (!isFinite(video.duration)) return; video.currentTime = Math.min(Math.max(0, t), video.duration); }
 
   $('bigPlay').onclick = togglePlay;
@@ -1323,7 +1433,7 @@
     }
   });
   video.addEventListener('error', () => {
-    const v = cur(); if (!v || video.dataset.fileId !== v.fileId) return;
+    const v = cur(); if (!v || reserva || video.dataset.fileId !== v.fileId) return;
     const c = video.error ? video.error.code : 0;
     failSrc(v, 'erro de mídia ' + c);
   });
@@ -1362,7 +1472,7 @@
     travadas = []; jaTocou = false;
     report('qualidade', 'trocou sozinho pra ' + alvo.h + 'p (' + porque + ')', v.name);
     resume = { t: video.currentTime || 0, play: true };
-    srcTry = 0; curSrc = alvo; renderQual(); startSrc(v, alvo.url);
+    curSrc = alvo; renderQual(); startSrc(v, alvo.url);
     toast(`Sua internet está lenta: trocamos pra ${alvo.h}p pra não travar.`);
   }
 
@@ -1832,6 +1942,7 @@
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('desUndo').click(); }
       return;
     }
+    if (reserva) return; // o player do Google tem as próprias teclas
     if (modalAberto) return; // com janela aberta, Espaço/Enter/setas são da janela, não do player
     const a = document.activeElement;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return;
